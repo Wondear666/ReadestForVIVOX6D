@@ -233,11 +233,17 @@ object PagePaginator {
                 }
 
                 is ImageBlock -> {
-                    val desiredHeight = (contentWidth * 0.68f).coerceIn(
-                        contentHeight * 0.28f,
-                        contentHeight * 0.68f
-                    )
-                    val minAcceptable = (contentHeight * 0.28f).coerceAtMost(desiredHeight)
+                    val isStandaloneImagePage = chapter.blocks.size == 1 ||
+                        (currentElements.isEmpty() && idx == chapter.blocks.lastIndex)
+                    val desiredHeight = if (isStandaloneImagePage) {
+                        contentHeight * 0.96f
+                    } else {
+                        (contentWidth * 0.78f).coerceIn(
+                            contentHeight * 0.32f,
+                            contentHeight * 0.78f
+                        )
+                    }
+                    val minAcceptable = (contentHeight * 0.30f).coerceAtMost(desiredHeight)
                     if (currentElements.isNotEmpty() && cursorY + minAcceptable > contentHeight) {
                         flushPage()
                     }
@@ -258,7 +264,7 @@ object PagePaginator {
                         )
                     )
                     cursorY += actualHeight + metrics.paragraphSpacingPx
-                    if (cursorY >= contentHeight) {
+                    if (isStandaloneImagePage || cursorY >= contentHeight) {
                         flushPage()
                     }
                 }

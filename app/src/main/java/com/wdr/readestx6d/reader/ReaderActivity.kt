@@ -556,19 +556,26 @@ class ReaderActivity : AppCompatActivity() {
         loadAndDisplayChapter(safe, targetCharOffset = charOffset)
     }
 
+    private val loadingImageKeys = HashSet<String>()
+
     private fun loadInlineImageAsync(imageKey: String, reqW: Int, reqH: Int) {
         val doc = document ?: return
-        val cacheKey = "img_${bookHash}_$imageKey"
+        val cacheKey = "img_${bookHash}_${imageKey}_${reqW}x${reqH}"
         BitmapPoolCache.get(cacheKey)?.let {
             binding.bookPageView.onImageLoaded(imageKey, it)
             return
         }
+        if (!loadingImageKeys.add(imageKey)) return
         lifecycleScope.launch {
-            val bmp = withContext(Mt6752Executors.ioDispatcher) {
-                doc.loadImage(imageKey, reqW, reqH)?.also { BitmapPoolCache.put(cacheKey, it) }
-            }
-            if (bmp != null && !bmp.isRecycled) {
-                binding.bookPageView.onImageLoaded(imageKey, bmp)
+            try {
+                val bmp = withContext(Mt6752Executors.ioDispatcher) {
+                    doc.loadImage(imageKey, reqW, reqH)?.also { BitmapPoolCache.put(cacheKey, it) }
+                }
+                if (bmp != null && !bmp.isRecycled) {
+                    binding.bookPageView.onImageLoaded(imageKey, bmp)
+                }
+            } finally {
+                loadingImageKeys.remove(imageKey)
             }
         }
     }

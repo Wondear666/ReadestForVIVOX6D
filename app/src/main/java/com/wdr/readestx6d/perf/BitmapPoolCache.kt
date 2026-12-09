@@ -60,7 +60,6 @@ object BitmapPoolCache {
         val opts = BitmapFactory.Options().apply {
             inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, reqWidth, reqHeight)
             inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
-            inDither = false
         }
         return try {
             BitmapFactory.decodeFile(file.absolutePath, opts)
@@ -105,7 +104,8 @@ object BitmapPoolCache {
         preferRgb565: Boolean = true
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val boundsStream = openStream() ?: return null
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         val opts = BitmapFactory.Options().apply {

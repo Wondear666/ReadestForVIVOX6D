@@ -110,6 +110,11 @@ class PreferencesStore(context: Context) {
         customCategories = customCategories.filterNot { it == name }
     }
 
+    // Group bookshelf cards into 1-slot Author Folders (tap to enter 2nd-level author shelf)
+    var groupByAuthor: Boolean
+        get() = sp.getBoolean("group_by_author", false)
+        set(value) = sp.edit().putBoolean("group_by_author", value).apply()
+
     // Track original external source path for imported local files so pull-to-refresh can prune deleted books
     fun setBookSourcePath(bookHash: String, path: String) {
         sp.edit().putString("book_src_$bookHash", path).apply()

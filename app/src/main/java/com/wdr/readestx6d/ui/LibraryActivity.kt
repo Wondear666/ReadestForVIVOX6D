@@ -56,7 +56,7 @@ class LibraryActivity : AppCompatActivity() {
     private var allBooks: List<BookEntity> = emptyList()
     private var activeFilter: ShelfFilter = ShelfFilter.ALL
     private var selectedCategory: String? = null
-    private var selectedAuthor: String? = null
+    private var activeAuthorFolder: String? = null
     private var searchQuery: String = ""
     private var isSearchOpen: Boolean = false
     private var isGridMode: Boolean = true
@@ -74,6 +74,7 @@ class LibraryActivity : AppCompatActivity() {
         setupToolbar()
         setupRecyclerView()
         setupFilterAndMotionStrip()
+        setupAuthorFolderBar()
         rebuildCategoryStrip()
         setupSwipeRefresh()
         setupImportFab()
@@ -240,12 +241,43 @@ class LibraryActivity : AppCompatActivity() {
         )
     }
 
+    private fun setupAuthorFolderBar() {
+        M3eMotion.attachSpringPress(binding.btnExitAuthorFolder, { prefs.motionEnabled }, 0.93f)
+        binding.btnExitAuthorFolder.setOnClickListener {
+            M3eMotion.springPop(it, prefs.motionEnabled, 0.93f)
+            exitAuthorFolder()
+        }
+    }
+
+    private fun enterAuthorFolder(authorKey: String) {
+        activeAuthorFolder = authorKey
+        applyFilter(resetStagger = true)
+    }
+
+    private fun exitAuthorFolder() {
+        if (activeAuthorFolder != null) {
+            activeAuthorFolder = null
+            applyFilter(resetStagger = true)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (activeAuthorFolder != null) {
+            exitAuthorFolder()
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
+    }
+
     private fun setupRecyclerView() {
         adapter = BookshelfAdapter(
             isGrid = { isGridMode },
             isMotionEnabled = { prefs.motionEnabled },
-            onClick = { book -> onBookClicked(book) },
-            onLongClick = { book -> showBookContextMenu(book) },
+            onBookClick = { book -> onBookClicked(book) },
+            onBookLongClick = { book -> showBookContextMenu(book) },
+            onFolderClick = { folder -> enterAuthorFolder(folder.authorKey) },
             onBindCover = { book, imageView, placeholderTv ->
                 bindBookCover(book, imageView, placeholderTv)
             }
@@ -437,17 +469,11 @@ class LibraryActivity : AppCompatActivity() {
             else -> statusFiltered.filter { it.groupName?.trim() == cat }
         }
 
-        val authorFiltered = when (val auth = selectedAuthor) {
-            null -> categoryFiltered
-            AUTHOR_UNKNOWN -> categoryFiltered.filter { it.author.isBlank() }
-            else -> categoryFiltered.filter { it.author.trim() == auth }
-        }
-
         val q = searchQuery.lowercase(Locale.ROOT)
         val filtered = if (q.isEmpty()) {
-            authorFiltered
+            categoryFiltered
         } else {
-            authorFiltered.filter {
+            categoryFiltered.filter {
                 it.title.lowercase(Locale.ROOT).contains(q) ||
                     it.author.lowercase(Locale.ROOT).contains(q) ||
                     (it.groupName?.lowercase(Locale.ROOT)?.contains(q) == true) ||
@@ -455,10 +481,41 @@ class LibraryActivity : AppCompatActivity() {
             }
         }
 
-        binding.tvBookCount.text = getString(R.string.library_book_count, filtered.size)
-        adapter.submitList(filtered, resetStagger = resetStagger)
+        val shelfItems: List<ShelfItem>
+        if (prefs.groupByAuthor) {
+            val folderKey = activeAuthorFolder
+            if (folderKey != null) {
+                // Inside 2nd-level author folder
+                val folderBooks = filtered.filter { authorKeyOf(it) == folderKey }
+                if (folderBooks.isEmpty()) {
+                    activeAuthorFolder = null
+                    binding.authorFolderBar.visibility = View.GONE
+                    shelfItems = buildAuthorFolders(filtered)
+                } else {
+                    val displayAuthor = if (folderKey == AUTHOR_UNKNOWN) "未知作者" else folderKey
+                    binding.tvAuthorFolderTitle.text = "$displayAuthor · 共 ${folderBooks.size} 本"
+                    binding.authorFolderBar.visibility = View.VISIBLE
+                    shelfItems = folderBooks.map { ShelfItem.BookItem(it) }
+                }
+            } else {
+                // Top-level bookshelf: each author occupies 1 book slot as a folder card
+                binding.authorFolderBar.visibility = View.GONE
+                shelfItems = buildAuthorFolders(filtered)
+            }
+        } else {
+            activeAuthorFolder = null
+            binding.authorFolderBar.visibility = View.GONE
+            shelfItems = filtered.map { ShelfItem.BookItem(it) }
+        }
 
-        val isEmpty = filtered.isEmpty()
+        binding.tvBookCount.text = if (prefs.groupByAuthor && activeAuthorFolder == null) {
+            "${shelfItems.size} 位作者 · 共 ${filtered.size} 本"
+        } else {
+            getString(R.string.library_book_count, shelfItems.size)
+        }
+        adapter.submitList(shelfItems, resetStagger = resetStagger)
+
+        val isEmpty = shelfItems.isEmpty()
         binding.emptyState.visibility = if (isEmpty) View.VISIBLE else View.GONE
         if (isEmpty) {
             val hasLibraryBooks = allBooks.isNotEmpty()
@@ -469,6 +526,28 @@ class LibraryActivity : AppCompatActivity() {
                 if (hasLibraryBooks) R.string.library_empty_filter_subtitle else R.string.library_empty_subtitle
             )
         }
+    }
+
+    private fun authorKeyOf(book: BookEntity): String =
+        book.author.trim().ifBlank { AUTHOR_UNKNOWN }
+
+    private fun buildAuthorFolders(books: List<BookEntity>): List<ShelfItem.AuthorFolderItem> {
+        return books
+            .groupBy { authorKeyOf(it) }
+            .entries
+            .map { (key, list) ->
+                val sorted = list.sortedByDescending { it.updatedAt }
+                val display = if (key == AUTHOR_UNKNOWN) "未知作者" else key
+                ShelfItem.AuthorFolderItem(
+                    authorKey = key,
+                    displayName = display,
+                    books = sorted
+                )
+            }
+            .sortedWith(
+                compareByDescending<ShelfItem.AuthorFolderItem> { it.books.size }
+                    .thenByDescending { it.books.firstOrNull()?.updatedAt ?: 0L }
+            )
     }
 
     private fun bindBookCover(book: BookEntity, ivCover: ImageView, tvPlaceholder: TextView) {
@@ -608,21 +687,20 @@ class LibraryActivity : AppCompatActivity() {
 
         val motionCheck = { prefs.motionEnabled }
 
-        // 1. Author filter pill ("按作者" or "作者: XXX ×")
-        val authorLabel = when (val a = selectedAuthor) {
-            null -> "按作者"
-            AUTHOR_UNKNOWN -> "作者: 未知 ×"
-            else -> "作者: ${a.take(10)} ×"
-        }
+        // 1. Author folder grouping toggle pill (each author occupies 1 book slot, tap -> 2nd-level shelf)
+        val groupByAuthor = prefs.groupByAuthor
         container.addView(
             createCategoryPill(
-                label = authorLabel,
-                active = selectedAuthor != null,
+                label = if (groupByAuthor) "按作者分组 ✓" else "按作者分组",
+                active = groupByAuthor,
                 isAction = false,
                 motionCheck = motionCheck,
                 onClick = { view ->
                     M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
-                    showAuthorPickerDialog()
+                    prefs.groupByAuthor = !prefs.groupByAuthor
+                    activeAuthorFolder = null
+                    rebuildCategoryStrip()
+                    applyFilter(resetStagger = true)
                 }
             )
         )
@@ -631,14 +709,14 @@ class LibraryActivity : AppCompatActivity() {
         container.addView(
             createCategoryPill(
                 label = "全部分类",
-                active = selectedCategory == null && selectedAuthor == null,
+                active = selectedCategory == null,
                 isAction = false,
                 motionCheck = motionCheck,
                 onClick = { view ->
                     M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
-                    if (selectedCategory != null || selectedAuthor != null) {
+                    if (selectedCategory != null || activeAuthorFolder != null) {
                         selectedCategory = null
-                        selectedAuthor = null
+                        activeAuthorFolder = null
                         rebuildCategoryStrip()
                         applyFilter(resetStagger = true)
                     }
@@ -758,39 +836,6 @@ class LibraryActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    private fun showAuthorPickerDialog() {
-        val authorCounts = allBooks
-            .groupingBy { it.author.trim().ifBlank { AUTHOR_UNKNOWN } }
-            .eachCount()
-            .entries
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-
-        if (authorCounts.isEmpty()) {
-            Toast.makeText(this, "书架里还没有书籍", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val labels = ArrayList<String>(authorCounts.size + 1)
-        val keys = ArrayList<String?>(authorCounts.size + 1)
-        labels.add("全部作者（显示所有 ${allBooks.size} 本）")
-        keys.add(null)
-        for ((key, count) in authorCounts) {
-            val display = if (key == AUTHOR_UNKNOWN) "未知作者" else key
-            val mark = if (selectedAuthor == key) " ✓" else ""
-            labels.add("$display · $count 本$mark")
-            keys.add(key)
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("按作者分类")
-            .setItems(labels.toTypedArray()) { _, which ->
-                selectedAuthor = keys[which]
-                rebuildCategoryStrip()
-                applyFilter(resetStagger = true)
-            }
-            .show()
     }
 
     private fun showCreateCategoryDialog(assignToBook: BookEntity?) {
@@ -1247,17 +1292,27 @@ class LibraryActivity : AppCompatActivity() {
     private fun formatMb(bytes: Long): String =
         String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f))
 
-    // --- Bookshelf Adapter ---
+    // --- Bookshelf Adapter (supports single BookItem & 1-slot AuthorFolderItem) ---
+
+    private sealed class ShelfItem {
+        data class BookItem(val book: BookEntity) : ShelfItem()
+        data class AuthorFolderItem(
+            val authorKey: String,
+            val displayName: String,
+            val books: List<BookEntity>
+        ) : ShelfItem()
+    }
 
     private class BookshelfAdapter(
         private val isGrid: () -> Boolean,
         private val isMotionEnabled: () -> Boolean,
-        private val onClick: (BookEntity) -> Unit,
-        private val onLongClick: (BookEntity) -> Unit,
+        private val onBookClick: (BookEntity) -> Unit,
+        private val onBookLongClick: (BookEntity) -> Unit,
+        private val onFolderClick: (ShelfItem.AuthorFolderItem) -> Unit,
         private val onBindCover: (BookEntity, ImageView, TextView) -> Unit
     ) : RecyclerView.Adapter<BookshelfAdapter.VH>() {
 
-        private var items: List<BookEntity> = emptyList()
+        private var items: List<ShelfItem> = emptyList()
         private val animatedPositions = HashSet<Int>()
         private var staggerBatchActive: Boolean = true
 
@@ -1266,7 +1321,7 @@ class LibraryActivity : AppCompatActivity() {
             staggerBatchActive = true
         }
 
-        fun submitList(list: List<BookEntity>, resetStagger: Boolean = false) {
+        fun submitList(list: List<ShelfItem>, resetStagger: Boolean = false) {
             if (resetStagger || (items.isEmpty() && list.isNotEmpty())) {
                 animatedPositions.clear()
                 staggerBatchActive = true
@@ -1289,33 +1344,67 @@ class LibraryActivity : AppCompatActivity() {
         override fun getItemCount(): Int = items.size
 
         override fun onBindViewHolder(holder: VH, position: Int) {
-            val book = items[position]
-            holder.tvTitle.text = book.title
-            holder.tvFormatBadge.text = book.format.uppercase(Locale.ROOT)
+            when (val item = items[position]) {
+                is ShelfItem.BookItem -> {
+                    val book = item.book
+                    holder.tvTitle.text = book.title
+                    holder.tvFormatBadge.text = book.format.uppercase(Locale.ROOT)
+                    holder.tvFormatBadge.setBackgroundResource(R.drawable.bg_m3e_badge_tertiary)
+                    holder.tvFormatBadge.setTextColor(
+                        ContextCompat.getColor(holder.itemView.context, R.color.m3e_on_tertiary_container)
+                    )
 
-            val pct = (book.progressFraction * 100f).toInt().coerceIn(0, 100)
-            holder.pbProgress.progress = pct
-            holder.ivCloudBadge.visibility = if (book.isDownloaded) View.GONE else View.VISIBLE
+                    val pct = (book.progressFraction * 100f).toInt().coerceIn(0, 100)
+                    holder.pbProgress.progress = pct
+                    holder.ivCloudBadge.visibility = if (book.isDownloaded) View.GONE else View.VISIBLE
 
-            holder.tvMeta?.text = buildString {
-                val grp = book.groupName?.trim()
-                if (!grp.isNullOrEmpty()) append("[").append(grp).append("] ")
-                if (book.author.isNotBlank()) append(book.author).append(" · ")
-                append("$pct%")
-            }
-            holder.tvAuthor?.text = buildString {
-                val grp = book.groupName?.trim()
-                if (!grp.isNullOrEmpty()) append("[").append(grp).append("] ")
-                append(book.author.ifBlank { "未知作者" })
-            }
-            holder.tvPercent?.text = "$pct%"
+                    holder.tvMeta?.text = buildString {
+                        val grp = book.groupName?.trim()
+                        if (!grp.isNullOrEmpty()) append("[").append(grp).append("] ")
+                        if (book.author.isNotBlank()) append(book.author).append(" · ")
+                        append("$pct%")
+                    }
+                    holder.tvAuthor?.text = buildString {
+                        val grp = book.groupName?.trim()
+                        if (!grp.isNullOrEmpty()) append("[").append(grp).append("] ")
+                        append(book.author.ifBlank { "未知作者" })
+                    }
+                    holder.tvPercent?.text = "$pct%"
 
-            onBindCover(book, holder.ivCover, holder.tvCoverPlaceholder)
+                    onBindCover(book, holder.ivCover, holder.tvCoverPlaceholder)
 
-            holder.itemView.setOnClickListener { onClick(book) }
-            holder.itemView.setOnLongClickListener {
-                onLongClick(book)
-                true
+                    holder.itemView.setOnClickListener { onBookClick(book) }
+                    holder.itemView.setOnLongClickListener {
+                        onBookLongClick(book)
+                        true
+                    }
+                }
+
+                is ShelfItem.AuthorFolderItem -> {
+                    val leadBook = item.books.first()
+                    val count = item.books.size
+                    val avgPct = (item.books.map { it.progressFraction }.average() * 100.0)
+                        .toInt()
+                        .coerceIn(0, 100)
+
+                    holder.tvTitle.text = item.displayName
+                    holder.tvFormatBadge.text = "作者 · ${count}本"
+                    holder.tvFormatBadge.setBackgroundResource(R.drawable.bg_m3e_pill_active)
+                    holder.tvFormatBadge.setTextColor(
+                        ContextCompat.getColor(holder.itemView.context, R.color.m3e_on_primary_container)
+                    )
+                    holder.pbProgress.progress = avgPct
+                    holder.ivCloudBadge.visibility = View.GONE
+
+                    holder.tvMeta?.text = "共 $count 本 · ${leadBook.title}"
+                    holder.tvAuthor?.text = "共 $count 本 · 含《${leadBook.title}》"
+                    holder.tvPercent?.text = "$avgPct%"
+
+                    onBindCover(leadBook, holder.ivCover, holder.tvCoverPlaceholder)
+
+                    holder.itemView.setOnClickListener { onFolderClick(item) }
+                    holder.itemView.setOnLongClickListener(null)
+                }
             }
 
             if (staggerBatchActive && isMotionEnabled() && position < 10 && animatedPositions.add(position)) {

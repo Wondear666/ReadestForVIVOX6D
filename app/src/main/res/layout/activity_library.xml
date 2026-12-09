@@ -235,6 +235,30 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Category & Author Grouping Strip (M3E Pills: Author picker + Custom Categories + New) -->
+    <HorizontalScrollView
+        android:id="@+id/categoryStrip"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:fadingEdgeLength="16dp"
+        android:overScrollMode="never"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp"
+        android:requiresFadingEdge="horizontal"
+        android:scrollbars="none"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/controlStrip">
+
+        <LinearLayout
+            android:id="@+id/categoryChipContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
     <!-- Expressive Tonal Sync Banner -->
     <TextView
         android:id="@+id/tvSyncBanner"
@@ -256,7 +280,7 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/controlStrip" />
+        app:layout_constraintTop_toBottomOf="@id/categoryStrip" />
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipeRefresh"

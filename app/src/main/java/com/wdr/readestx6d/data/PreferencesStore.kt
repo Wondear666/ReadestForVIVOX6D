@@ -81,6 +81,35 @@ class PreferencesStore(context: Context) {
         get() = sp.getBoolean("m3e_motion_enabled", true)
         set(value) = sp.edit().putBoolean("m3e_motion_enabled", value).apply()
 
+    // User-created custom bookshelf categories (synced via BookEntity.groupName)
+    var customCategories: List<String>
+        get() = sp.getString("custom_categories_v1", "")
+            .orEmpty()
+            .split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        set(value) {
+            val cleaned = value.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            sp.edit().putString("custom_categories_v1", cleaned.joinToString("\n")).apply()
+        }
+
+    fun addCustomCategory(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        customCategories = customCategories + trimmed
+    }
+
+    fun renameCustomCategory(oldName: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        customCategories = customCategories.map { if (it == oldName) trimmed else it }
+    }
+
+    fun removeCustomCategory(name: String) {
+        customCategories = customCategories.filterNot { it == name }
+    }
+
     // --- Readest Cloud Auth & Sync ---
     var apiBaseUrl: String
         get() = sp.getString("api_base_url", DEFAULT_API_BASE_URL) ?: DEFAULT_API_BASE_URL

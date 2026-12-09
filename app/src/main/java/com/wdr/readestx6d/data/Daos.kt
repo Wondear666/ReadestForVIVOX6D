@@ -45,6 +45,15 @@ interface BookDao {
     @Query("UPDATE books SET progressCurrent = :cur, progressTotal = :total, readingStatus = :status, updatedAt = :updatedAt, dirty = 1 WHERE bookHash = :hash")
     suspend fun updateProgress(hash: String, cur: Int, total: Int, status: String, updatedAt: Long)
 
+    @Query("UPDATE books SET groupId = :groupId, groupName = :groupName, groupUpdatedAt = :now, updatedAt = :now, dirty = 1 WHERE bookHash = :hash")
+    suspend fun updateGroup(hash: String, groupId: String?, groupName: String?, now: Long)
+
+    @Query("UPDATE books SET groupName = :newName, groupUpdatedAt = :now, updatedAt = :now, dirty = 1 WHERE groupName = :oldName AND deletedAt IS NULL")
+    suspend fun renameGroup(oldName: String, newName: String, now: Long)
+
+    @Query("UPDATE books SET groupId = NULL, groupName = NULL, groupUpdatedAt = :now, updatedAt = :now, dirty = 1 WHERE groupName = :groupName AND deletedAt IS NULL")
+    suspend fun clearGroup(groupName: String, now: Long)
+
     @Query("UPDATE books SET dirty = 0, syncedAt = :syncedAt WHERE bookHash IN (:hashes)")
     suspend fun markSynced(hashes: List<String>, syncedAt: Long)
 }

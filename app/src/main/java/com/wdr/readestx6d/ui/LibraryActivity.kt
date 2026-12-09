@@ -55,6 +55,8 @@ class LibraryActivity : AppCompatActivity() {
 
     private var allBooks: List<BookEntity> = emptyList()
     private var activeFilter: ShelfFilter = ShelfFilter.ALL
+    private var selectedCategory: String? = null
+    private var selectedAuthor: String? = null
     private var searchQuery: String = ""
     private var isSearchOpen: Boolean = false
     private var isGridMode: Boolean = true
@@ -72,6 +74,7 @@ class LibraryActivity : AppCompatActivity() {
         setupToolbar()
         setupRecyclerView()
         setupFilterAndMotionStrip()
+        rebuildCategoryStrip()
         setupSwipeRefresh()
         setupImportFab()
         observeBooks()
@@ -339,6 +342,7 @@ class LibraryActivity : AppCompatActivity() {
             db.bookDao().observeActiveBooks().collectLatest { books ->
                 val wasEmpty = allBooks.isEmpty()
                 allBooks = books
+                rebuildCategoryStrip()
                 applyFilter(resetStagger = wasEmpty && books.isNotEmpty())
             }
         }
@@ -357,13 +361,26 @@ class LibraryActivity : AppCompatActivity() {
             ShelfFilter.FINISHED -> allBooks.filter { it.readingStatus == "finished" }
         }
 
+        val categoryFiltered = when (val cat = selectedCategory) {
+            null -> statusFiltered
+            CATEGORY_UNGROUPED -> statusFiltered.filter { it.groupName.isNullOrBlank() }
+            else -> statusFiltered.filter { it.groupName?.trim() == cat }
+        }
+
+        val authorFiltered = when (val auth = selectedAuthor) {
+            null -> categoryFiltered
+            AUTHOR_UNKNOWN -> categoryFiltered.filter { it.author.isBlank() }
+            else -> categoryFiltered.filter { it.author.trim() == auth }
+        }
+
         val q = searchQuery.lowercase(Locale.ROOT)
         val filtered = if (q.isEmpty()) {
-            statusFiltered
+            authorFiltered
         } else {
-            statusFiltered.filter {
+            authorFiltered.filter {
                 it.title.lowercase(Locale.ROOT).contains(q) ||
                     it.author.lowercase(Locale.ROOT).contains(q) ||
+                    (it.groupName?.lowercase(Locale.ROOT)?.contains(q) == true) ||
                     it.format.lowercase(Locale.ROOT).contains(q)
             }
         }
@@ -482,6 +499,7 @@ class LibraryActivity : AppCompatActivity() {
             getString(R.string.book_action_mark_finished)
         }
         val items = arrayOf(
+            "移动到分类…",
             markLabel,
             getString(R.string.book_action_upload),
             getString(R.string.book_action_delete)
@@ -491,11 +509,368 @@ class LibraryActivity : AppCompatActivity() {
             .setTitle(book.title)
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> toggleBookFinishedStatus(book)
-                    1 -> uploadBookToCloud(book)
-                    2 -> confirmDeleteBook(book)
+                    0 -> showAssignCategoryDialog(book)
+                    1 -> toggleBookFinishedStatus(book)
+                    2 -> uploadBookToCloud(book)
+                    3 -> confirmDeleteBook(book)
                 }
             }
+            .show()
+    }
+
+    private fun getAllCategoryNames(): List<String> {
+        val fromBooks = allBooks.mapNotNull { it.groupName?.trim()?.takeIf { g -> g.isNotEmpty() } }
+        return (prefs.customCategories + fromBooks).distinct()
+    }
+
+    private fun rebuildCategoryStrip() {
+        val container = binding.categoryChipContainer
+        container.removeAllViews()
+
+        val categories = getAllCategoryNames()
+        // If currently selected category was removed and no books hold it, reset to All
+        if (selectedCategory != null &&
+            selectedCategory != CATEGORY_UNGROUPED &&
+            selectedCategory !in categories
+        ) {
+            selectedCategory = null
+        }
+
+        val motionCheck = { prefs.motionEnabled }
+
+        // 1. Author filter pill ("按作者" or "作者: XXX ×")
+        val authorLabel = when (val a = selectedAuthor) {
+            null -> "按作者"
+            AUTHOR_UNKNOWN -> "作者: 未知 ×"
+            else -> "作者: ${a.take(10)} ×"
+        }
+        container.addView(
+            createCategoryPill(
+                label = authorLabel,
+                active = selectedAuthor != null,
+                isAction = false,
+                motionCheck = motionCheck,
+                onClick = { view ->
+                    M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
+                    showAuthorPickerDialog()
+                }
+            )
+        )
+
+        // 2. All categories pill
+        container.addView(
+            createCategoryPill(
+                label = "全部分类",
+                active = selectedCategory == null && selectedAuthor == null,
+                isAction = false,
+                motionCheck = motionCheck,
+                onClick = { view ->
+                    M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
+                    if (selectedCategory != null || selectedAuthor != null) {
+                        selectedCategory = null
+                        selectedAuthor = null
+                        rebuildCategoryStrip()
+                        applyFilter(resetStagger = true)
+                    }
+                }
+            )
+        )
+
+        // 3. Custom category pills (tap to filter, long-press to rename/delete)
+        val countsByCat = allBooks
+            .mapNotNull { it.groupName?.trim()?.takeIf { g -> g.isNotEmpty() } }
+            .groupingBy { it }
+            .eachCount()
+
+        for (cat in categories) {
+            val count = countsByCat[cat] ?: 0
+            val label = if (count > 0) "$cat · $count" else cat
+            container.addView(
+                createCategoryPill(
+                    label = label,
+                    active = selectedCategory == cat,
+                    isAction = false,
+                    motionCheck = motionCheck,
+                    onClick = { view ->
+                        M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
+                        selectedCategory = if (selectedCategory == cat) null else cat
+                        rebuildCategoryStrip()
+                        applyFilter(resetStagger = true)
+                    },
+                    onLongClick = {
+                        showCategoryManageDialog(cat)
+                    }
+                )
+            )
+        }
+
+        // 4. Ungrouped pill when custom categories exist
+        if (categories.isNotEmpty()) {
+            val ungroupedCount = allBooks.count { it.groupName.isNullOrBlank() }
+            val ungroupedLabel = if (ungroupedCount > 0) "未分组 · $ungroupedCount" else "未分组"
+            container.addView(
+                createCategoryPill(
+                    label = ungroupedLabel,
+                    active = selectedCategory == CATEGORY_UNGROUPED,
+                    isAction = false,
+                    motionCheck = motionCheck,
+                    onClick = { view ->
+                        M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
+                        selectedCategory = if (selectedCategory == CATEGORY_UNGROUPED) null else CATEGORY_UNGROUPED
+                        rebuildCategoryStrip()
+                        applyFilter(resetStagger = true)
+                    }
+                )
+            )
+        }
+
+        // 5. "+ 新建分类" pill
+        container.addView(
+            createCategoryPill(
+                label = "+ 新建分类",
+                active = false,
+                isAction = true,
+                motionCheck = motionCheck,
+                onClick = { view ->
+                    M3eMotion.springPop(view, prefs.motionEnabled, 0.93f)
+                    showCreateCategoryDialog(assignToBook = null)
+                }
+            )
+        )
+    }
+
+    private fun createCategoryPill(
+        label: String,
+        active: Boolean,
+        isAction: Boolean,
+        motionCheck: () -> Boolean,
+        onClick: (View) -> Unit,
+        onLongClick: (() -> Unit)? = null
+    ): TextView {
+        val density = resources.displayMetrics.density
+        return TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = android.view.Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding((13 * density).toInt(), 0, (13 * density).toInt(), 0)
+            setBackgroundResource(
+                when {
+                    active -> R.drawable.bg_m3e_pill_active
+                    isAction -> R.drawable.bg_m3e_pill_surface
+                    else -> R.drawable.bg_m3e_pill_inactive
+                }
+            )
+            setTextColor(
+                ContextCompat.getColor(
+                    this@LibraryActivity,
+                    when {
+                        active -> R.color.m3e_on_primary_container
+                        isAction -> R.color.m3e_primary
+                        else -> R.color.m3e_on_surface_variant
+                    }
+                )
+            )
+            setTypeface(null, if (active || isAction) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                (32 * density).toInt()
+            ).apply {
+                marginEnd = (7 * density).toInt()
+            }
+            M3eMotion.attachSpringPress(this, motionCheck, pressedScale = 0.93f)
+            setOnClickListener { onClick(it) }
+            if (onLongClick != null) {
+                setOnLongClickListener {
+                    onLongClick()
+                    true
+                }
+            }
+        }
+    }
+
+    private fun showAuthorPickerDialog() {
+        val authorCounts = allBooks
+            .groupingBy { it.author.trim().ifBlank { AUTHOR_UNKNOWN } }
+            .eachCount()
+            .entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+
+        if (authorCounts.isEmpty()) {
+            Toast.makeText(this, "书架里还没有书籍", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val labels = ArrayList<String>(authorCounts.size + 1)
+        val keys = ArrayList<String?>(authorCounts.size + 1)
+        labels.add("全部作者（显示所有 ${allBooks.size} 本）")
+        keys.add(null)
+        for ((key, count) in authorCounts) {
+            val display = if (key == AUTHOR_UNKNOWN) "未知作者" else key
+            val mark = if (selectedAuthor == key) " ✓" else ""
+            labels.add("$display · $count 本$mark")
+            keys.add(key)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("按作者分类")
+            .setItems(labels.toTypedArray()) { _, which ->
+                selectedAuthor = keys[which]
+                rebuildCategoryStrip()
+                applyFilter(resetStagger = true)
+            }
+            .show()
+    }
+
+    private fun showCreateCategoryDialog(assignToBook: BookEntity?) {
+        val density = resources.displayMetrics.density
+        val padH = (20 * density).toInt()
+        val input = android.widget.EditText(this).apply {
+            hint = "例如：轻小说、技术书、待读"
+            setSingleLine(true)
+        }
+        val wrap = android.widget.FrameLayout(this).apply {
+            setPadding(padH, (12 * density).toInt(), padH, (4 * density).toInt())
+            addView(input)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(if (assignToBook != null) "新建分类并移入" else "新建自定义分类")
+            .setView(wrap)
+            .setPositiveButton("确定") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isEmpty()) {
+                    Toast.makeText(this, "分类名称不能为空", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                prefs.addCustomCategory(name)
+                if (assignToBook != null) {
+                    assignBookToCategory(assignToBook, name)
+                } else {
+                    selectedCategory = name
+                    rebuildCategoryStrip()
+                    applyFilter(resetStagger = true)
+                    Toast.makeText(this, "已创建分类「$name」，长按书籍可移入", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showAssignCategoryDialog(book: BookEntity) {
+        val categories = getAllCategoryNames()
+        val options = ArrayList<String>(categories.size + 2)
+        options.add("未分组（清除分类）")
+        for (cat in categories) {
+            val mark = if (book.groupName?.trim() == cat) " ✓" else ""
+            options.add("$cat$mark")
+        }
+        options.add("+ 新建分类并移入…")
+
+        AlertDialog.Builder(this)
+            .setTitle("移动《${book.title}》到分类")
+            .setItems(options.toTypedArray()) { _, which ->
+                when {
+                    which == 0 -> assignBookToCategory(book, null)
+                    which <= categories.size -> assignBookToCategory(book, categories[which - 1])
+                    else -> showCreateCategoryDialog(assignToBook = book)
+                }
+            }
+            .show()
+    }
+
+    private fun assignBookToCategory(book: BookEntity, categoryName: String?) {
+        lifecycleScope.launch {
+            val now = System.currentTimeMillis()
+            val clean = categoryName?.trim()?.takeIf { it.isNotEmpty() }
+            val groupId = clean?.let { "grp_${com.wdr.readestx6d.engine.BookHash.md5Hex(it).take(12)}" }
+            if (clean != null) {
+                prefs.addCustomCategory(clean)
+            }
+            withContext(Mt6752Executors.ioDispatcher) {
+                db.bookDao().updateGroup(book.bookHash, groupId, clean, now)
+            }
+            Toast.makeText(
+                this@LibraryActivity,
+                if (clean != null) "已移入「$clean」" else "已移出分类",
+                Toast.LENGTH_SHORT
+            ).show()
+            if (prefs.isLoggedIn) {
+                runCloudSync(silent = true)
+            }
+        }
+    }
+
+    private fun showCategoryManageDialog(categoryName: String) {
+        val actions = arrayOf("重命名分类", "删除分类（仅解散分组，不删书）")
+        AlertDialog.Builder(this)
+            .setTitle("管理分类「$categoryName」")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> showRenameCategoryDialog(categoryName)
+                    1 -> confirmDeleteCategory(categoryName)
+                }
+            }
+            .show()
+    }
+
+    private fun showRenameCategoryDialog(oldName: String) {
+        val density = resources.displayMetrics.density
+        val padH = (20 * density).toInt()
+        val input = android.widget.EditText(this).apply {
+            setText(oldName)
+            setSelection(oldName.length)
+            setSingleLine(true)
+        }
+        val wrap = android.widget.FrameLayout(this).apply {
+            setPadding(padH, (12 * density).toInt(), padH, (4 * density).toInt())
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("重命名分类")
+            .setView(wrap)
+            .setPositiveButton("保存") { _, _ ->
+                val newName = input.text?.toString()?.trim().orEmpty()
+                if (newName.isEmpty() || newName == oldName) return@setPositiveButton
+                lifecycleScope.launch {
+                    val now = System.currentTimeMillis()
+                    prefs.renameCustomCategory(oldName, newName)
+                    withContext(Mt6752Executors.ioDispatcher) {
+                        db.bookDao().renameGroup(oldName, newName, now)
+                    }
+                    if (selectedCategory == oldName) {
+                        selectedCategory = newName
+                    }
+                    rebuildCategoryStrip()
+                    applyFilter()
+                    if (prefs.isLoggedIn) runCloudSync(silent = true)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun confirmDeleteCategory(categoryName: String) {
+        AlertDialog.Builder(this)
+            .setTitle("删除分类「$categoryName」？")
+            .setMessage("该分类下的书籍将回到「未分组」，本地与云端书籍不会被删除。")
+            .setPositiveButton("删除分类") { _, _ ->
+                lifecycleScope.launch {
+                    val now = System.currentTimeMillis()
+                    prefs.removeCustomCategory(categoryName)
+                    withContext(Mt6752Executors.ioDispatcher) {
+                        db.bookDao().clearGroup(categoryName, now)
+                    }
+                    if (selectedCategory == categoryName) {
+                        selectedCategory = null
+                    }
+                    rebuildCategoryStrip()
+                    applyFilter()
+                    if (prefs.isLoggedIn) runCloudSync(silent = true)
+                }
+            }
+            .setNegativeButton("取消", null)
             .show()
     }
 
@@ -785,10 +1160,16 @@ class LibraryActivity : AppCompatActivity() {
             holder.ivCloudBadge.visibility = if (book.isDownloaded) View.GONE else View.VISIBLE
 
             holder.tvMeta?.text = buildString {
+                val grp = book.groupName?.trim()
+                if (!grp.isNullOrEmpty()) append("[").append(grp).append("] ")
                 if (book.author.isNotBlank()) append(book.author).append(" · ")
                 append("$pct%")
             }
-            holder.tvAuthor?.text = book.author.ifBlank { "未知作者" }
+            holder.tvAuthor?.text = buildString {
+                val grp = book.groupName?.trim()
+                if (!grp.isNullOrEmpty()) append("[").append(grp).append("] ")
+                append(book.author.ifBlank { "未知作者" })
+            }
             holder.tvPercent?.text = "$pct%"
 
             onBindCover(book, holder.ivCover, holder.tvCoverPlaceholder)
@@ -841,5 +1222,7 @@ class LibraryActivity : AppCompatActivity() {
         private const val REQ_LOCAL_PICKER = 3001
         private const val REQ_SAF_PICKER = 3002
         private const val REQ_STORAGE_PERM = 3003
+        private const val CATEGORY_UNGROUPED = "__ungrouped__"
+        private const val AUTHOR_UNKNOWN = "__unknown_author__"
     }
 }

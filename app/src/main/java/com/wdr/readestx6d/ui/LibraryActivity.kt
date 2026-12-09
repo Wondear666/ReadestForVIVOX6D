@@ -281,6 +281,7 @@ class LibraryActivity : AppCompatActivity() {
         M3eMotion.attachSpringPress(binding.fabImport, { prefs.motionEnabled }, pressedScale = 0.94f)
         binding.fabImport.setOnClickListener {
             val options = arrayOf(
+                "全机扫描并批量导入",
                 getString(R.string.import_from_local_picker),
                 getString(R.string.import_from_saf)
             )
@@ -290,6 +291,7 @@ class LibraryActivity : AppCompatActivity() {
                     when (which) {
                         0 -> {
                             val intent = Intent(this, LocalFilePickerActivity::class.java)
+                                .putExtra(LocalFilePickerActivity.EXTRA_MODE, LocalFilePickerActivity.MODE_BATCH_SCAN)
                             @Suppress("DEPRECATION")
                             startActivityForResult(intent, REQ_LOCAL_PICKER)
                             if (!prefs.motionEnabled) {
@@ -297,7 +299,16 @@ class LibraryActivity : AppCompatActivity() {
                                 overridePendingTransition(0, 0)
                             }
                         }
-                        1 -> openSafDocumentPicker()
+                        1 -> {
+                            val intent = Intent(this, LocalFilePickerActivity::class.java)
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, REQ_LOCAL_PICKER)
+                            if (!prefs.motionEnabled) {
+                                @Suppress("DEPRECATION")
+                                overridePendingTransition(0, 0)
+                            }
+                        }
+                        2 -> openSafDocumentPicker()
                     }
                 }
                 .show()
@@ -980,12 +991,75 @@ class LibraryActivity : AppCompatActivity() {
 
         when (requestCode) {
             REQ_LOCAL_PICKER -> {
+                val batchPaths = data.getStringArrayListExtra(LocalFilePickerActivity.EXTRA_SELECTED_PATHS)
+                if (!batchPaths.isNullOrEmpty()) {
+                    importBooksBatch(batchPaths)
+                    return
+                }
                 val path = data.getStringExtra(LocalFilePickerActivity.EXTRA_SELECTED_PATH) ?: return
                 importLocalFile(File(path), openAfterImport = false)
             }
             REQ_SAF_PICKER -> {
                 val uri = data.data ?: return
                 importFromUri(uri, openAfterImport = false)
+            }
+        }
+    }
+
+    private fun importBooksBatch(paths: List<String>) {
+        val total = paths.size
+        val statusTv = TextView(this).apply {
+            text = "准备批量导入 $total 本电子书…"
+            setPadding(48, 36, 48, 28)
+            textSize = 14f
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("批量导入电子书")
+            .setView(statusTv)
+            .setCancelable(false)
+            .show()
+
+        lifecycleScope.launch {
+            var added = 0
+            var skipped = 0
+            var failed = 0
+
+            withContext(Mt6752Executors.ioDispatcher) {
+                paths.forEachIndexed { idx, path ->
+                    val file = File(path)
+                    runOnUiThread {
+                        statusTv.text = "正在导入 (${idx + 1}/$total)\n${file.name}"
+                    }
+                    if (!file.exists() || !file.canRead()) {
+                        failed++
+                        return@forEachIndexed
+                    }
+                    val ok = runCatching {
+                        val hash = com.wdr.readestx6d.engine.BookHash.partialMd5(file)
+                        val existing = db.bookDao().getByHash(hash)
+                        if (existing != null && existing.deletedAt == null && existing.isDownloaded) {
+                            skipped++
+                        } else {
+                            val entity = DocumentFactory.importBook(this@LibraryActivity, file, file.name)
+                            db.bookDao().upsert(entity)
+                            added++
+                        }
+                    }
+                    if (ok.isFailure) {
+                        failed++
+                    }
+                }
+            }
+
+            dlg.dismiss()
+            val summary = buildString {
+                append("批量导入完成：新增 $added 本")
+                if (skipped > 0) append("，跳过重复 $skipped 本")
+                if (failed > 0) append("，失败 $failed 本")
+            }
+            showBanner(summary)
+            if (added > 0 && prefs.isLoggedIn) {
+                runCloudSync(silent = true)
             }
         }
     }

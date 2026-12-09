@@ -329,7 +329,13 @@ class LibraryActivity : AppCompatActivity() {
                     }
 
                     if (shouldRemove) {
-                        localPath?.let { runCatching { File(it).delete() } }
+                        val internalRoot = filesDir.canonicalPath
+                        localPath?.let { path ->
+                            runCatching {
+                                val f = File(path)
+                                if (f.canonicalPath.startsWith(internalRoot)) f.delete()
+                            }
+                        }
                         book.localCoverPath?.let { runCatching { File(it).delete() } }
                         prefs.removeBookSourcePath(book.bookHash)
                         db.bookDao().softDelete(
@@ -1035,9 +1041,15 @@ class LibraryActivity : AppCompatActivity() {
                     val now = System.currentTimeMillis()
                     withContext(Mt6752Executors.ioDispatcher) {
                         db.bookDao().softDelete(book.bookHash, now, now)
+                        val internalRoot = filesDir.canonicalPath
                         book.localFilePath?.let { path ->
-                            runCatching { File(path).delete() }
+                            runCatching {
+                                val f = File(path)
+                                if (f.canonicalPath.startsWith(internalRoot)) f.delete()
+                            }
                         }
+                        book.localCoverPath?.let { runCatching { File(it).delete() } }
+                        prefs.removeBookSourcePath(book.bookHash)
                     }
                     if (prefs.isLoggedIn) {
                         syncManager.syncAll()

@@ -249,8 +249,17 @@ class ReaderActivity : AppCompatActivity() {
         binding.rvNotes.layoutManager = LinearLayoutManager(this)
         binding.rvNotes.adapter = notesAdapter
 
-        binding.tabToc.setOnClickListener { showDrawerTab(showToc = true) }
-        binding.tabNotes.setOnClickListener { showDrawerTab(showToc = false) }
+        binding.drawerLayout.setScrimColor(0x55000000)
+        binding.tabToc.setOnClickListener {
+            M3eMotion.springPop(it, prefs.motionEnabled, 0.94f)
+            showDrawerTab(showToc = true)
+        }
+        binding.tabNotes.setOnClickListener {
+            M3eMotion.springPop(it, prefs.motionEnabled, 0.94f)
+            showDrawerTab(showToc = false)
+        }
+        M3eMotion.attachSpringPress(binding.tabToc, { prefs.motionEnabled }, 0.95f)
+        M3eMotion.attachSpringPress(binding.tabNotes, { prefs.motionEnabled }, 0.95f)
         showDrawerTab(showToc = true)
     }
 
@@ -285,7 +294,9 @@ class ReaderActivity : AppCompatActivity() {
             bookConfig = loaded.second
             document = loaded.third
 
-            binding.tvBookTitle.text = book?.title?.ifBlank { loaded.third.title } ?: loaded.third.title
+            val resolvedTitle = book?.title?.ifBlank { loaded.third.title } ?: loaded.third.title
+            binding.tvBookTitle.text = resolvedTitle
+            binding.tvDrawerBookTitle.text = resolvedTitle
             tocAdapter.submitList(loaded.third.chapters, 0)
             binding.seekProgress.max = (loaded.third.chapters.size - 1).coerceAtLeast(0)
 
@@ -747,14 +758,49 @@ class ReaderActivity : AppCompatActivity() {
         binding.rvScrollReader.visibility = if (useScroll) View.VISIBLE else View.GONE
     }
 
+    private var showingTocTab: Boolean = true
+
     private fun applyReaderTheme(theme: ReaderTheme) {
         prefs.readerTheme = theme
         binding.bookPageView.applyTheme(theme)
         binding.rvScrollReader.setBackgroundColor(theme.bgColor)
+        applyDrawerTheme(theme)
         if (prefs.readingMode == ReadingMode.SCROLLED && currentChapterContent != null) {
             val chNotes = allNotes.filter { it.chapterIndex == currentChapterIndex }
             scrollAdapter.submitChapter(currentChapterContent!!, buildPageMetrics(), theme, chNotes)
         }
+    }
+
+    private fun applyDrawerTheme(theme: ReaderTheme) {
+        val isDark = theme == ReaderTheme.DARK || theme == ReaderTheme.AMOLED_BLACK
+        val density = resources.displayMetrics.density
+
+        val drawerBgRes = when (theme) {
+            ReaderTheme.AMOLED_BLACK -> R.drawable.bg_reader_m3e_drawer_amoled
+            ReaderTheme.DARK -> R.drawable.bg_reader_m3e_drawer_dark
+            else -> R.drawable.bg_reader_m3e_drawer_light
+        }
+        binding.drawerContent.setBackgroundResource(drawerBgRes)
+
+        val tabTrackBg = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 22f * density
+            setColor(
+                when (theme) {
+                    ReaderTheme.AMOLED_BLACK -> 0xFF14171B.toInt()
+                    ReaderTheme.DARK -> 0xFF21262D.toInt()
+                    else -> 0xFFE6E0D5.toInt()
+                }
+            )
+        }
+        binding.drawerTabBar.background = tabTrackBg
+
+        binding.tvDrawerBookTitle.setTextColor(if (isDark) 0xFFE6E9EF.toInt() else 0xFF1C1B18.toInt())
+        binding.tvNotesEmpty.setTextColor(if (isDark) 0xFF949CA8.toInt() else 0xFF6B675E.toInt())
+
+        tocAdapter.applyTheme(theme)
+        notesAdapter.applyTheme(theme)
+        updateDrawerTabVisuals()
     }
 
     private fun cycleTheme() {
@@ -765,12 +811,41 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun showDrawerTab(showToc: Boolean) {
+        showingTocTab = showToc
         binding.rvToc.visibility = if (showToc) View.VISIBLE else View.GONE
         binding.rvNotes.visibility = if (!showToc && allNotes.isNotEmpty()) View.VISIBLE else View.GONE
         binding.tvNotesEmpty.visibility = if (!showToc && allNotes.isEmpty()) View.VISIBLE else View.GONE
+        updateDrawerTabVisuals()
+    }
 
-        binding.tabToc.setTextColor(if (showToc) 0xFFF0F2F5.toInt() else 0xFFA6ADB8.toInt())
-        binding.tabNotes.setTextColor(if (!showToc) 0xFFF0F2F5.toInt() else 0xFFA6ADB8.toInt())
+    private fun updateDrawerTabVisuals() {
+        val theme = prefs.readerTheme
+        val isDark = theme == ReaderTheme.DARK || theme == ReaderTheme.AMOLED_BLACK
+        val density = resources.displayMetrics.density
+
+        val activeBg = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 18f * density
+            setColor(if (isDark) 0xFF1D4B50.toInt() else 0xFFB6ECF0.toInt())
+        }
+        val activeTextColor = if (isDark) 0xFF9CEEF4.toInt() else 0xFF002023.toInt()
+        val inactiveTextColor = if (isDark) 0xFFA2ABB7.toInt() else 0xFF5D5950.toInt()
+
+        if (showingTocTab) {
+            binding.tabToc.background = activeBg
+            binding.tabToc.setTextColor(activeTextColor)
+            binding.tabToc.setTypeface(null, Typeface.BOLD)
+            binding.tabNotes.background = null
+            binding.tabNotes.setTextColor(inactiveTextColor)
+            binding.tabNotes.setTypeface(null, Typeface.NORMAL)
+        } else {
+            binding.tabNotes.background = activeBg
+            binding.tabNotes.setTextColor(activeTextColor)
+            binding.tabNotes.setTypeface(null, Typeface.BOLD)
+            binding.tabToc.background = null
+            binding.tabToc.setTextColor(inactiveTextColor)
+            binding.tabToc.setTypeface(null, Typeface.NORMAL)
+        }
     }
 
     private fun toggleBookmark() {
@@ -1355,10 +1430,16 @@ class ReaderActivity : AppCompatActivity() {
     ) : RecyclerView.Adapter<TocAdapter.VH>() {
         private var items: List<ChapterInfo> = emptyList()
         private var activeIndex: Int = 0
+        private var theme: ReaderTheme = ReaderTheme.SEPIA
 
         fun submitList(list: List<ChapterInfo>, currentIdx: Int) {
             items = list
             activeIndex = currentIdx
+            notifyDataSetChanged()
+        }
+
+        fun applyTheme(readerTheme: ReaderTheme) {
+            theme = readerTheme
             notifyDataSetChanged()
         }
 
@@ -1371,12 +1452,26 @@ class ReaderActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val ch = items[position]
-            val indentPx = ((ch.level.coerceIn(0, 4) * 14 + 16) * holder.tv.resources.displayMetrics.density).toInt()
+            val density = holder.tv.resources.displayMetrics.density
+            val indentPx = ((ch.level.coerceIn(0, 4) * 14 + 16) * density).toInt()
             holder.tv.setPadding(indentPx, holder.tv.paddingTop, holder.tv.paddingRight, holder.tv.paddingBottom)
             holder.tv.text = ch.title.ifBlank { "第 ${ch.index + 1} 章" }
             val isCurrent = ch.index == activeIndex
-            holder.tv.setTextColor(if (isCurrent) 0xFFD97736.toInt() else 0xFFF0F2F5.toInt())
-            holder.tv.setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
+            val isDark = theme == ReaderTheme.DARK || theme == ReaderTheme.AMOLED_BLACK
+
+            if (isCurrent) {
+                holder.tv.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 16f * density
+                    setColor(if (isDark) 0xFF1D4B50.toInt() else 0xFFB6ECF0.toInt())
+                }
+                holder.tv.setTextColor(if (isDark) 0xFF9CEEF4.toInt() else 0xFF002023.toInt())
+                holder.tv.setTypeface(null, Typeface.BOLD)
+            } else {
+                holder.tv.background = null
+                holder.tv.setTextColor(if (isDark) 0xFFDADEE6.toInt() else 0xFF282621.toInt())
+                holder.tv.setTypeface(null, Typeface.NORMAL)
+            }
             holder.tv.setOnClickListener { onClick(ch) }
         }
 
@@ -1388,9 +1483,15 @@ class ReaderActivity : AppCompatActivity() {
         private val onLongClick: (BookNoteEntity) -> Unit
     ) : RecyclerView.Adapter<NotesAdapter.VH>() {
         private var items: List<BookNoteEntity> = emptyList()
+        private var theme: ReaderTheme = ReaderTheme.SEPIA
 
         fun submitList(list: List<BookNoteEntity>) {
             items = list
+            notifyDataSetChanged()
+        }
+
+        fun applyTheme(readerTheme: ReaderTheme) {
+            theme = readerTheme
             notifyDataSetChanged()
         }
 
@@ -1403,24 +1504,48 @@ class ReaderActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
+            val density = holder.itemView.resources.displayMetrics.density
+            val isDark = theme == ReaderTheme.DARK || theme == ReaderTheme.AMOLED_BLACK
+
+            holder.itemView.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 18f * density
+                setColor(
+                    when (theme) {
+                        ReaderTheme.AMOLED_BLACK -> 0xFF121519.toInt()
+                        ReaderTheme.DARK -> 0xFF1F242B.toInt()
+                        else -> 0xFFEFEAE0.toInt()
+                    }
+                )
+                setStroke(
+                    (1f * density).toInt().coerceAtLeast(1),
+                    if (isDark) 0xFF2C323B.toInt() else 0xFFDDD6C9.toInt()
+                )
+            }
+
             val typeLabel = if (item.type == "bookmark") "书签" else "高亮笔记"
             holder.tvHeader.text = "$typeLabel · 第 ${item.chapterIndex + 1} 章"
+            holder.tvHeader.setTextColor(if (isDark) 0xFF98A1AE.toInt() else 0xFF6B665C.toInt())
             holder.tvQuote.text = item.text?.ifBlank { "(无摘录)" } ?: "(无摘录)"
+            holder.tvQuote.setTextColor(if (isDark) 0xFFE5E8EE.toInt() else 0xFF1E1D19.toInt())
             if (item.note.isNotBlank()) {
                 holder.tvBody.visibility = View.VISIBLE
                 holder.tvBody.text = item.note
+                holder.tvBody.setTextColor(if (isDark) 0xFF83DCE3.toInt() else 0xFF165B63.toInt())
             } else {
                 holder.tvBody.visibility = View.GONE
             }
-            holder.colorDot.setBackgroundColor(
-                when (item.color?.lowercase(Locale.ROOT)) {
-                    "green" -> 0xFF5BB974.toInt()
-                    "blue" -> 0xFF5B9BD5.toInt()
-                    "red" -> 0xFFE06C75.toInt()
-                    "violet", "purple" -> 0xFFA882DD.toInt()
-                    else -> 0xFFE8C547.toInt()
-                }
-            )
+            val dotColor = when (item.color?.lowercase(Locale.ROOT)) {
+                "green" -> 0xFF5BB974.toInt()
+                "blue" -> 0xFF5B9BD5.toInt()
+                "red" -> 0xFFE06C75.toInt()
+                "violet", "purple" -> 0xFFA882DD.toInt()
+                else -> 0xFFE8C547.toInt()
+            }
+            holder.colorDot.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(dotColor)
+            }
             holder.itemView.setOnClickListener { onClick(item) }
             holder.itemView.setOnLongClickListener {
                 onLongClick(item)

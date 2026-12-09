@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/noteCardRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:layout_marginStart="12dp"
+    android:layout_marginTop="5dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="5dp"
+    android:background="@drawable/bg_m3e_card"
     android:orientation="vertical"
     android:paddingStart="14dp"
-    android:paddingTop="10dp"
+    android:paddingTop="12dp"
     android:paddingEnd="14dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,10 +22,10 @@
 
         <View
             android:id="@+id/viewNoteColor"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
             android:layout_marginEnd="8dp"
-            android:background="@color/hl_yellow" />
+            android:background="@drawable/bg_reader_m3e_dot" />
 
         <TextView
             android:id="@+id/tvNoteHeader"
@@ -29,28 +34,30 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/reader_hud_secondary"
-            android:textSize="11sp" />
+            android:textColor="@color/m3e_on_surface_variant"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/tvNoteQuote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:ellipsize="end"
+        android:lineSpacingMultiplier="1.2"
         android:maxLines="3"
-        android:textColor="@color/reader_hud_text"
+        android:textColor="@color/m3e_on_surface"
         android:textSize="13sp" />
 
     <TextView
         android:id="@+id/tvNoteBody"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:ellipsize="end"
         android:maxLines="3"
-        android:textColor="#FFD97736"
+        android:textColor="@color/m3e_primary"
         android:textSize="12sp"
         android:visibility="gone" />
 

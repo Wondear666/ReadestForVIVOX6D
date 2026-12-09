@@ -267,13 +267,72 @@ class LibraryActivity : AppCompatActivity() {
         binding.swipeRefresh.setColorSchemeResources(R.color.m3e_primary, R.color.m3e_tertiary)
         binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.m3e_surface_container_low)
         binding.swipeRefresh.setOnRefreshListener {
-            if (!prefs.isLoggedIn && !prefs.kosyncEnabled) {
-                binding.swipeRefresh.isRefreshing = false
-                Toast.makeText(this, "请先点击右上角同步图标登录 Readest 账号", Toast.LENGTH_SHORT).show()
-                openAuthSync()
-            } else {
-                runCloudSync(silent = false)
+            refreshBookshelf()
+        }
+    }
+
+    private fun refreshBookshelf() {
+        binding.swipeRefresh.isRefreshing = true
+        lifecycleScope.launch {
+            val (removedCount, remainingCount) = withContext(Mt6752Executors.ioDispatcher) {
+                val active = db.bookDao().getActiveBooks()
+                val storageMounted =
+                    android.os.Environment.getExternalStorageState() == android.os.Environment.MEDIA_MOUNTED
+                var removed = 0
+                val now = System.currentTimeMillis()
+
+                for (book in active) {
+                    val localPath = book.localFilePath
+                    val sourcePath = prefs.getBookSourcePath(book.bookHash)
+
+                    val localCopyMissing = !localPath.isNullOrBlank() && !File(localPath).exists()
+                    val sourceDeleted = storageMounted &&
+                        !sourcePath.isNullOrBlank() &&
+                        !File(sourcePath).exists()
+
+                    val shouldRemove = when {
+                        sourceDeleted -> true
+                        localCopyMissing && book.uploadedAt == null -> true
+                        else -> false
+                    }
+
+                    if (shouldRemove) {
+                        localPath?.let { runCatching { File(it).delete() } }
+                        book.localCoverPath?.let { runCatching { File(it).delete() } }
+                        prefs.removeBookSourcePath(book.bookHash)
+                        db.bookDao().softDelete(
+                            hash = book.bookHash,
+                            deletedAt = now,
+                            updatedAt = maxOf(now, book.updatedAt + 1L)
+                        )
+                        removed++
+                    }
+                }
+                removed to (active.size - removed).coerceAtLeast(0)
             }
+
+            if (prefs.isLoggedIn || prefs.kosyncEnabled) {
+                val report = syncManager.syncAll()
+                binding.swipeRefresh.isRefreshing = false
+                val msg = buildString {
+                    append("书架已刷新")
+                    if (removedCount > 0) append("，已移除 $removedCount 本缺失资源的书籍")
+                    if (report.error == null) {
+                        append(" · 云同步 ↓${report.booksPulled}/↑${report.booksPushed}")
+                    }
+                }
+                showBanner(msg)
+            } else {
+                binding.swipeRefresh.isRefreshing = false
+                val msg = if (removedCount > 0) {
+                    "书架已刷新：已移除 $removedCount 本被删除资源的书籍"
+                } else {
+                    "书架已刷新：共 $remainingCount 本书籍，本地资源完整"
+                }
+                showBanner(msg)
+            }
+            rebuildCategoryStrip()
+            applyFilter(resetStagger = false)
         }
     }
 
@@ -1038,9 +1097,13 @@ class LibraryActivity : AppCompatActivity() {
                         val hash = com.wdr.readestx6d.engine.BookHash.partialMd5(file)
                         val existing = db.bookDao().getByHash(hash)
                         if (existing != null && existing.deletedAt == null && existing.isDownloaded) {
+                            if (prefs.getBookSourcePath(hash).isNullOrBlank()) {
+                                prefs.setBookSourcePath(hash, file.absolutePath)
+                            }
                             skipped++
                         } else {
                             val entity = DocumentFactory.importBook(this@LibraryActivity, file, file.name)
+                            prefs.setBookSourcePath(entity.bookHash, file.absolutePath)
                             db.bookDao().upsert(entity)
                             added++
                         }
@@ -1084,6 +1147,7 @@ class LibraryActivity : AppCompatActivity() {
             val result = withContext(Mt6752Executors.ioDispatcher) {
                 runCatching {
                     val entity = DocumentFactory.importBook(this@LibraryActivity, file, file.name)
+                    prefs.setBookSourcePath(entity.bookHash, file.absolutePath)
                     db.bookDao().upsert(entity)
                     entity
                 }

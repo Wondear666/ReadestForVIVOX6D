@@ -110,6 +110,17 @@ class PreferencesStore(context: Context) {
         customCategories = customCategories.filterNot { it == name }
     }
 
+    // Track original external source path for imported local files so pull-to-refresh can prune deleted books
+    fun setBookSourcePath(bookHash: String, path: String) {
+        sp.edit().putString("book_src_$bookHash", path).apply()
+    }
+
+    fun getBookSourcePath(bookHash: String): String? = sp.getString("book_src_$bookHash", null)
+
+    fun removeBookSourcePath(bookHash: String) {
+        sp.edit().remove("book_src_$bookHash").apply()
+    }
+
     // --- Readest Cloud Auth & Sync ---
     var apiBaseUrl: String
         get() = sp.getString("api_base_url", DEFAULT_API_BASE_URL) ?: DEFAULT_API_BASE_URL

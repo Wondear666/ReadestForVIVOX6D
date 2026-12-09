@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,7 +22,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -42,6 +45,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 class LibraryActivity : AppCompatActivity() {
 
+    private enum class ShelfFilter { ALL, READING, UNREAD, FINISHED }
+
     private lateinit var binding: ActivityLibraryBinding
     private val app by lazy { ReadestApp.instance }
     private val db by lazy { app.database }
@@ -49,6 +54,7 @@ class LibraryActivity : AppCompatActivity() {
     private val syncManager by lazy { app.syncManager }
 
     private var allBooks: List<BookEntity> = emptyList()
+    private var activeFilter: ShelfFilter = ShelfFilter.ALL
     private var searchQuery: String = ""
     private var isSearchOpen: Boolean = false
     private var isGridMode: Boolean = true
@@ -65,6 +71,7 @@ class LibraryActivity : AppCompatActivity() {
         isGridMode = prefs.libraryGridMode
         setupToolbar()
         setupRecyclerView()
+        setupFilterAndMotionStrip()
         setupSwipeRefresh()
         setupImportFab()
         observeBooks()
@@ -80,6 +87,7 @@ class LibraryActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateMotionToggleUi(pop = false)
         if (!didAutoSync && prefs.isLoggedIn && prefs.autoSyncOnOpen) {
             didAutoSync = true
             runCloudSync(silent = true)
@@ -87,10 +95,15 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     private fun setupToolbar() {
+        val motionCheck = { prefs.motionEnabled }
+        M3eMotion.attachSpringPress(binding.btnSearchToggle, motionCheck, pressedScale = 0.90f)
+        M3eMotion.attachSpringPress(binding.btnLayoutToggle, motionCheck, pressedScale = 0.90f)
+        M3eMotion.attachSpringPress(binding.btnSync, motionCheck, pressedScale = 0.90f)
+
         binding.btnSearchToggle.setOnClickListener {
             isSearchOpen = !isSearchOpen
             if (isSearchOpen) {
-                binding.tvAppTitle.visibility = View.GONE
+                binding.titleContainer.visibility = View.GONE
                 binding.etSearch.visibility = View.VISIBLE
                 binding.etSearch.requestFocus()
                 binding.btnSearchToggle.setImageResource(R.drawable.ic_close)
@@ -98,17 +111,18 @@ class LibraryActivity : AppCompatActivity() {
                 searchQuery = ""
                 binding.etSearch.setText("")
                 binding.etSearch.visibility = View.GONE
-                binding.tvAppTitle.visibility = View.VISIBLE
+                binding.titleContainer.visibility = View.VISIBLE
                 binding.btnSearchToggle.setImageResource(R.drawable.ic_search)
-                applyFilter()
+                applyFilter(resetStagger = true)
             }
+            M3eMotion.springPop(binding.btnSearchToggle, prefs.motionEnabled)
         }
 
         binding.etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 searchQuery = s?.toString()?.trim().orEmpty()
-                applyFilter()
+                applyFilter(resetStagger = false)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -118,19 +132,102 @@ class LibraryActivity : AppCompatActivity() {
             isGridMode = !isGridMode
             prefs.libraryGridMode = isGridMode
             updateLayoutToggleIcon()
+            M3eMotion.springPop(binding.btnLayoutToggle, prefs.motionEnabled)
+            adapter.resetStagger()
             applyLayoutManager()
         }
 
         binding.btnSync.setOnClickListener {
-            startActivity(Intent(this, AuthSyncActivity::class.java))
+            openAuthSync()
         }
         binding.btnSync.setOnLongClickListener {
             if (prefs.isLoggedIn) {
                 runCloudSync(silent = false)
             } else {
-                startActivity(Intent(this, AuthSyncActivity::class.java))
+                openAuthSync()
             }
             true
+        }
+    }
+
+    private fun setupFilterAndMotionStrip() {
+        val motionCheck = { prefs.motionEnabled }
+        val chipPairs = listOf(
+            ShelfFilter.ALL to binding.chipFilterAll,
+            ShelfFilter.READING to binding.chipFilterReading,
+            ShelfFilter.UNREAD to binding.chipFilterUnread,
+            ShelfFilter.FINISHED to binding.chipFilterFinished
+        )
+
+        for ((filter, chip) in chipPairs) {
+            M3eMotion.attachSpringPress(chip, motionCheck, pressedScale = 0.93f)
+            chip.setOnClickListener {
+                if (activeFilter != filter) {
+                    activeFilter = filter
+                    updateFilterChipsUi()
+                    M3eMotion.springPop(chip, prefs.motionEnabled)
+                    applyFilter(resetStagger = true)
+                }
+            }
+        }
+        updateFilterChipsUi()
+
+        M3eMotion.attachSpringPress(binding.btnMotionToggle, motionCheck, pressedScale = 0.92f)
+        binding.btnMotionToggle.setOnClickListener {
+            val next = !prefs.motionEnabled
+            prefs.motionEnabled = next
+            updateMotionToggleUi(pop = true)
+            Toast.makeText(
+                this,
+                if (next) R.string.library_motion_enabled_toast else R.string.library_motion_disabled_toast,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        updateMotionToggleUi(pop = false)
+    }
+
+    private fun updateFilterChipsUi() {
+        val activeTextColor = ContextCompat.getColor(this, R.color.m3e_on_primary_container)
+        val inactiveTextColor = ContextCompat.getColor(this, R.color.m3e_on_surface_variant)
+
+        val chipPairs = listOf(
+            ShelfFilter.ALL to binding.chipFilterAll,
+            ShelfFilter.READING to binding.chipFilterReading,
+            ShelfFilter.UNREAD to binding.chipFilterUnread,
+            ShelfFilter.FINISHED to binding.chipFilterFinished
+        )
+        for ((filter, chip) in chipPairs) {
+            val selected = filter == activeFilter
+            chip.setBackgroundResource(
+                if (selected) R.drawable.bg_m3e_pill_active else R.drawable.bg_m3e_pill_inactive
+            )
+            chip.setTextColor(if (selected) activeTextColor else inactiveTextColor)
+        }
+    }
+
+    private fun updateMotionToggleUi(pop: Boolean) {
+        val enabled = prefs.motionEnabled
+        val tintColor = ContextCompat.getColor(
+            this,
+            if (enabled) R.color.m3e_on_primary_container else R.color.m3e_on_surface_variant
+        )
+
+        binding.btnMotionToggle.setBackgroundResource(
+            if (enabled) R.drawable.bg_m3e_pill_active else R.drawable.bg_m3e_pill_inactive
+        )
+        binding.tvMotionLabel.setText(
+            if (enabled) R.string.library_motion_on else R.string.library_motion_off
+        )
+        binding.tvMotionLabel.setTextColor(tintColor)
+        ImageViewCompat.setImageTintList(binding.ivMotionIcon, ColorStateList.valueOf(tintColor))
+
+        binding.rvBooks.itemAnimator = if (enabled) DefaultItemAnimator() else null
+
+        if (pop && enabled) {
+            M3eMotion.springPop(binding.btnMotionToggle, true)
+        } else if (!enabled) {
+            binding.btnMotionToggle.scaleX = 1f
+            binding.btnMotionToggle.scaleY = 1f
         }
     }
 
@@ -143,6 +240,7 @@ class LibraryActivity : AppCompatActivity() {
     private fun setupRecyclerView() {
         adapter = BookshelfAdapter(
             isGrid = { isGridMode },
+            isMotionEnabled = { prefs.motionEnabled },
             onClick = { book -> onBookClicked(book) },
             onLongClick = { book -> showBookContextMenu(book) },
             onBindCover = { book, imageView, placeholderTv ->
@@ -163,12 +261,13 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     private fun setupSwipeRefresh() {
-        binding.swipeRefresh.setColorSchemeResources(R.color.brand_primary, R.color.brand_accent)
+        binding.swipeRefresh.setColorSchemeResources(R.color.m3e_primary, R.color.m3e_tertiary)
+        binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.m3e_surface_container_low)
         binding.swipeRefresh.setOnRefreshListener {
             if (!prefs.isLoggedIn && !prefs.kosyncEnabled) {
                 binding.swipeRefresh.isRefreshing = false
                 Toast.makeText(this, "请先点击右上角同步图标登录 Readest 账号", Toast.LENGTH_SHORT).show()
-                startActivity(Intent(this, AuthSyncActivity::class.java))
+                openAuthSync()
             } else {
                 runCloudSync(silent = false)
             }
@@ -176,6 +275,7 @@ class LibraryActivity : AppCompatActivity() {
     }
 
     private fun setupImportFab() {
+        M3eMotion.attachSpringPress(binding.fabImport, { prefs.motionEnabled }, pressedScale = 0.94f)
         binding.fabImport.setOnClickListener {
             val options = arrayOf(
                 getString(R.string.import_from_local_picker),
@@ -189,11 +289,23 @@ class LibraryActivity : AppCompatActivity() {
                             val intent = Intent(this, LocalFilePickerActivity::class.java)
                             @Suppress("DEPRECATION")
                             startActivityForResult(intent, REQ_LOCAL_PICKER)
+                            if (!prefs.motionEnabled) {
+                                @Suppress("DEPRECATION")
+                                overridePendingTransition(0, 0)
+                            }
                         }
                         1 -> openSafDocumentPicker()
                     }
                 }
                 .show()
+        }
+    }
+
+    private fun openAuthSync() {
+        startActivity(Intent(this, AuthSyncActivity::class.java))
+        if (!prefs.motionEnabled) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
     }
 
@@ -225,25 +337,51 @@ class LibraryActivity : AppCompatActivity() {
     private fun observeBooks() {
         lifecycleScope.launch {
             db.bookDao().observeActiveBooks().collectLatest { books ->
+                val wasEmpty = allBooks.isEmpty()
                 allBooks = books
-                applyFilter()
+                applyFilter(resetStagger = wasEmpty && books.isNotEmpty())
             }
         }
     }
 
-    private fun applyFilter() {
+    private fun applyFilter(resetStagger: Boolean = false) {
+        val statusFiltered = when (activeFilter) {
+            ShelfFilter.ALL -> allBooks
+            ShelfFilter.READING -> allBooks.filter {
+                it.readingStatus == "reading" ||
+                    (it.readingStatus != "finished" && it.progressFraction > 0.005f)
+            }
+            ShelfFilter.UNREAD -> allBooks.filter {
+                it.readingStatus == "unread" && it.progressFraction <= 0.005f
+            }
+            ShelfFilter.FINISHED -> allBooks.filter { it.readingStatus == "finished" }
+        }
+
         val q = searchQuery.lowercase(Locale.ROOT)
         val filtered = if (q.isEmpty()) {
-            allBooks
+            statusFiltered
         } else {
-            allBooks.filter {
+            statusFiltered.filter {
                 it.title.lowercase(Locale.ROOT).contains(q) ||
                     it.author.lowercase(Locale.ROOT).contains(q) ||
                     it.format.lowercase(Locale.ROOT).contains(q)
             }
         }
-        adapter.submitList(filtered)
-        binding.emptyState.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+
+        binding.tvBookCount.text = getString(R.string.library_book_count, filtered.size)
+        adapter.submitList(filtered, resetStagger = resetStagger)
+
+        val isEmpty = filtered.isEmpty()
+        binding.emptyState.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        if (isEmpty) {
+            val hasLibraryBooks = allBooks.isNotEmpty()
+            binding.tvEmptyTitle.setText(
+                if (hasLibraryBooks) R.string.library_empty_filter_title else R.string.library_empty_title
+            )
+            binding.tvEmptySubtitle.setText(
+                if (hasLibraryBooks) R.string.library_empty_filter_subtitle else R.string.library_empty_subtitle
+            )
+        }
     }
 
     private fun bindBookCover(book: BookEntity, ivCover: ImageView, tvPlaceholder: TextView) {
@@ -441,13 +579,23 @@ class LibraryActivity : AppCompatActivity() {
 
     private fun showBanner(text: String) {
         binding.tvSyncBanner.text = text
-        binding.tvSyncBanner.visibility = View.VISIBLE
+        M3eMotion.setFloatingBarVisible(
+            binding.tvSyncBanner,
+            visible = true,
+            slideFromTop = true,
+            enabled = prefs.motionEnabled
+        )
         binding.tvSyncBanner.removeCallbacks(hideBannerRunnable)
         binding.tvSyncBanner.postDelayed(hideBannerRunnable, 4500L)
     }
 
     private val hideBannerRunnable = Runnable {
-        binding.tvSyncBanner.visibility = View.GONE
+        M3eMotion.setFloatingBarVisible(
+            binding.tvSyncBanner,
+            visible = false,
+            slideFromTop = true,
+            enabled = prefs.motionEnabled
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -562,6 +710,10 @@ class LibraryActivity : AppCompatActivity() {
                 putExtra(ReaderActivity.EXTRA_BOOK_HASH, bookHash)
             }
         )
+        if (!prefs.motionEnabled) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun ensureStoragePermissionIfNeeded() {
@@ -586,14 +738,28 @@ class LibraryActivity : AppCompatActivity() {
 
     private class BookshelfAdapter(
         private val isGrid: () -> Boolean,
+        private val isMotionEnabled: () -> Boolean,
         private val onClick: (BookEntity) -> Unit,
         private val onLongClick: (BookEntity) -> Unit,
         private val onBindCover: (BookEntity, ImageView, TextView) -> Unit
     ) : RecyclerView.Adapter<BookshelfAdapter.VH>() {
 
         private var items: List<BookEntity> = emptyList()
+        private val animatedPositions = HashSet<Int>()
+        private var staggerBatchActive: Boolean = true
 
-        fun submitList(list: List<BookEntity>) {
+        fun resetStagger() {
+            animatedPositions.clear()
+            staggerBatchActive = true
+        }
+
+        fun submitList(list: List<BookEntity>, resetStagger: Boolean = false) {
+            if (resetStagger || (items.isEmpty() && list.isNotEmpty())) {
+                animatedPositions.clear()
+                staggerBatchActive = true
+            } else {
+                staggerBatchActive = false
+            }
             items = list
             notifyDataSetChanged()
         }
@@ -603,6 +769,7 @@ class LibraryActivity : AppCompatActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val layoutId = if (viewType == VIEW_GRID) R.layout.item_book_grid else R.layout.item_book_list
             val v = LayoutInflater.from(parent.context).inflate(layoutId, parent, false)
+            M3eMotion.attachSpringPress(v, isMotionEnabled, pressedScale = 0.96f)
             return VH(v)
         }
 
@@ -631,6 +798,25 @@ class LibraryActivity : AppCompatActivity() {
                 onLongClick(book)
                 true
             }
+
+            if (staggerBatchActive && isMotionEnabled() && position < 10 && animatedPositions.add(position)) {
+                M3eMotion.staggerEnter(holder.itemView, position, true)
+            } else {
+                holder.itemView.animate().cancel()
+                holder.itemView.alpha = 1f
+                holder.itemView.translationY = 0f
+                holder.itemView.scaleX = 1f
+                holder.itemView.scaleY = 1f
+            }
+        }
+
+        override fun onViewDetachedFromWindow(holder: VH) {
+            super.onViewDetachedFromWindow(holder)
+            holder.itemView.animate().cancel()
+            holder.itemView.alpha = 1f
+            holder.itemView.translationY = 0f
+            holder.itemView.scaleX = 1f
+            holder.itemView.scaleY = 1f
         }
 
         class VH(v: View) : RecyclerView.ViewHolder(v) {

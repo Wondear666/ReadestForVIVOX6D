@@ -1,14 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#2E6F95</color>
-    <color name="brand_primary_dark">#1F5170</color>
-    <color name="brand_accent">#D97736</color>
+    <!-- Material 3 Expressive (M3E) Tonal Palette -->
+    <color name="m3e_surface">#FAF8F4</color>
+    <color name="m3e_surface_container_low">#F3EFE7</color>
+    <color name="m3e_surface_container">#EBE6DC</color>
+    <color name="m3e_surface_container_high">#E2DCD0</color>
+    <color name="m3e_primary">#165B63</color>
+    <color name="m3e_on_primary">#FFFFFF</color>
+    <color name="m3e_primary_container">#B6ECF0</color>
+    <color name="m3e_on_primary_container">#002023</color>
+    <color name="m3e_secondary">#47635E</color>
+    <color name="m3e_secondary_container">#D4E7E2</color>
+    <color name="m3e_on_secondary_container">#103430</color>
+    <color name="m3e_tertiary">#845328</color>
+    <color name="m3e_tertiary_container">#F8DFC6</color>
+    <color name="m3e_on_tertiary_container">#3B240B</color>
+    <color name="m3e_outline">#817B71</color>
+    <color name="m3e_outline_variant">#CFC8BC</color>
+    <color name="m3e_on_surface">#1B1E1E</color>
+    <color name="m3e_on_surface_variant">#545B5A</color>
+    <color name="m3e_error">#B3261E</color>
+    <color name="m3e_error_container">#F9DEDC</color>
+    <color name="m3e_on_error_container">#410E0B</color>
+    <color name="m3e_progress_track">#DFD9CD</color>
 
-    <color name="surface_bg">#F7F6F2</color>
-    <color name="surface_card">#FFFFFF</color>
-    <color name="surface_divider">#E3E0D8</color>
-    <color name="text_primary">#1D1D1F</color>
-    <color name="text_secondary">#66666B</color>
+    <!-- Brand & Legacy Compatibility Tokens (aligned to M3E palette) -->
+    <color name="brand_primary">#165B63</color>
+    <color name="brand_primary_dark">#0E434A</color>
+    <color name="brand_accent">#C86D3B</color>
+
+    <color name="surface_bg">#FAF8F4</color>
+    <color name="surface_card">#EBE6DC</color>
+    <color name="surface_divider">#CFC8BC</color>
+    <color name="text_primary">#1B1E1E</color>
+    <color name="text_secondary">#545B5A</color>
     <color name="text_on_primary">#FFFFFF</color>
 
     <!-- Reader Themes -->
@@ -34,7 +59,7 @@
     <color name="hl_red">#FFE06C75</color>
     <color name="hl_violet">#FFA882DD</color>
 
-    <color name="badge_bg">#222E6F95</color>
-    <color name="cloud_badge_bg">#CC1F5170</color>
-    <color name="cover_placeholder_bg">#2C3E50</color>
+    <color name="badge_bg">#B6ECF0</color>
+    <color name="cloud_badge_bg">#E6165B63</color>
+    <color name="cover_placeholder_bg">#224046</color>
 </resources>

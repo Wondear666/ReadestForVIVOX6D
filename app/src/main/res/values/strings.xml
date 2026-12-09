@@ -7,7 +7,20 @@
     <!-- Library -->
     <string name="library_search_hint">搜索书名、作者或格式…</string>
     <string name="library_empty_title">书架空空如也</string>
-    <string name="library_empty_subtitle">点击右下角 + 导入本地 EPUB/TXT/PDF/CBZ/FB2，或登录 Readest 云同步书库</string>
+    <string name="library_empty_subtitle">点击右下角导入本地 EPUB/TXT/PDF/CBZ/FB2，或登录 Readest 云同步书库</string>
+    <string name="library_empty_filter_title">当前分类暂无书籍</string>
+    <string name="library_empty_filter_subtitle">切换上方筛选标签，或点击右下角导入新书</string>
+    <string name="library_filter_all">全部</string>
+    <string name="library_filter_reading">在读</string>
+    <string name="library_filter_unread">未读</string>
+    <string name="library_filter_finished">已读</string>
+    <string name="library_motion_on">动效 开</string>
+    <string name="library_motion_off">动效 关</string>
+    <string name="library_motion_enabled_toast">M3E 动效已开启</string>
+    <string name="library_motion_disabled_toast">M3E 动效已关闭（极速省电）</string>
+    <string name="library_motion_toggle_desc">切换 M3E 动效开关</string>
+    <string name="library_fab_import">导入书籍</string>
+    <string name="library_book_count">%1$d 本藏书</string>
     <string name="import_from_local_picker">从本机目录导入（推荐 Android 5.1）</string>
     <string name="import_from_saf">系统文件选择器 (SAF)</string>
     <string name="sync_now">立即同步</string>

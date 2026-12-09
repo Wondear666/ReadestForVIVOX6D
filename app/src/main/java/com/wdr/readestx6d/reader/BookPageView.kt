@@ -21,9 +21,9 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
 import com.wdr.readestx6d.data.ReaderTheme
 import com.wdr.readestx6d.data.entity.BookNoteEntity
+import com.wdr.readestx6d.ui.M3eMotion
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,10 +48,30 @@ class BookPageView @JvmOverloads constructor(
 
     var onNextPageRequested: (() -> Unit)? = null
     var onPrevPageRequested: (() -> Unit)? = null
+    var onDragNextCompleted: (() -> Unit)? = null
+    var onDragPrevCompleted: (() -> Unit)? = null
     var onCenterTap: (() -> Unit)? = null
     var onTextLongPressed: ((startOffset: Int, endOffset: Int, selectedText: String) -> Unit)? = null
     var onImageNeeded: ((imageKey: String, reqWidth: Int, reqHeight: Int) -> Unit)? = null
     var onViewportChanged: ((width: Int, height: Int) -> Unit)? = null
+
+    /**
+     * Controls Material 3 Expressive motion & offscreen RGB_565 page-turn caching.
+     * Turning this off immediately frees ~4-8 MB of offscreen bitmaps and draws directly onto canvas.
+     */
+    var motionEnabled: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) {
+                cancelSlideAnimation(commitPending = false)
+                dragOffsetX = 0f
+                zeroMotionDragDx = 0f
+                isDragging = false
+                recycleOffscreenCaches()
+                invalidate()
+            }
+        }
 
     private var theme: ReaderTheme = ReaderTheme.SEPIA
     private var metrics: PageMetrics? = null
@@ -93,8 +113,14 @@ class BookPageView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * resources.displayMetrics.density
     }
-    private val shadowPaint = Paint().apply {
-        color = 0x3A000000
+    private val edgeDividerPaint = Paint().apply {
+        color = 0x2C000000
+    }
+    private val dimOverlayPaint = Paint().apply {
+        color = 0xFF000000.toInt()
+    }
+    private val pageFillPaint = Paint().apply {
+        style = Paint.Style.FILL
     }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val srcRect = Rect()
@@ -110,7 +136,9 @@ class BookPageView @JvmOverloads constructor(
     private var isDragging = false
     private var isPanningZoom = false
     private var dragOffsetX = 0f
+    private var zeroMotionDragDx = 0f
     private var slideAnimator: ValueAnimator? = null
+    private var pendingSlideComplete: (() -> Unit)? = null
 
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private var cachedBatteryPct: Int = -1
@@ -120,7 +148,7 @@ class BookPageView @JvmOverloads constructor(
         override fun onDown(e: MotionEvent): Boolean = true
 
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            if (isDragging || slideAnimator?.isRunning == true) return false
+            if (isDragging) return false
             val w = width.toFloat().coerceAtLeast(1f)
             when {
                 e.x < w * 0.30f -> onPrevPageRequested?.invoke()
@@ -262,8 +290,7 @@ class BookPageView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        slideAnimator?.cancel()
-        slideAnimator = null
+        cancelSlideAnimation(commitPending = false)
         recycleOffscreenCaches()
         loadedImages.clear()
         super.onDetachedFromWindow()
@@ -306,6 +333,12 @@ class BookPageView @JvmOverloads constructor(
             return
         }
 
+        // Zero-Motion Ultra-Performance Mode: draw directly onto canvas with ZERO offscreen bitmaps
+        if (!motionEnabled) {
+            renderReflowablePageToCanvas(canvas, page, m, footerProgressText)
+            return
+        }
+
         // Render current page into RGB_565 offscreen cache if dirty
         if (currentCacheDirty || currentCacheBitmap == null || currentCacheBitmap!!.isRecycled) {
             currentCacheBitmap = ensureOffscreenBitmap(currentCacheBitmap)
@@ -327,7 +360,8 @@ class BookPageView @JvmOverloads constructor(
             return
         }
 
-        // Smooth 60 FPS GPU-friendly RGB_565 horizontal swipe blitting
+        val w = width.toFloat().coerceAtLeast(1f)
+        // Smooth 60 FPS GPU-friendly RGB_565 horizontal swipe blitting with M3E depth touch
         if (dragOffsetX < 0f && nextPage != null) {
             if (cachedAdjacentDirection != 1) {
                 adjacentCacheBitmap = ensureOffscreenBitmap(adjacentCacheBitmap)
@@ -337,11 +371,17 @@ class BookPageView @JvmOverloads constructor(
                     cachedAdjacentDirection = 1
                 }
             }
-            adjacentCacheBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
-                ?: canvas.drawColor(theme.bgColor)
+            val progress = (abs(dragOffsetX) / w).coerceIn(0f, 1f)
+            val underScale = UNDERLAY_MIN_SCALE + (1f - UNDERLAY_MIN_SCALE) * progress
+            val dimAlpha = ((1f - progress) * MAX_DIM_ALPHA).toInt().coerceIn(0, MAX_DIM_ALPHA)
+            val adj = adjacentCacheBitmap
+            if (adj != null && !adj.isRecycled) {
+                drawReflowableUnderlay(canvas, adj, underScale, dimAlpha)
+            } else {
+                canvas.drawColor(theme.bgColor)
+            }
             canvas.drawBitmap(curBmp, dragOffsetX, 0f, null)
-            val edge = width + dragOffsetX
-            canvas.drawRect(edge, 0f, edge + 6f * resources.displayMetrics.density, height.toFloat(), shadowPaint)
+            drawEdgeDivider(canvas, w + dragOffsetX, progress)
         } else if (dragOffsetX > 0f && prevPage != null) {
             if (cachedAdjacentDirection != -1) {
                 adjacentCacheBitmap = ensureOffscreenBitmap(adjacentCacheBitmap)
@@ -351,16 +391,40 @@ class BookPageView @JvmOverloads constructor(
                     cachedAdjacentDirection = -1
                 }
             }
-            canvas.drawBitmap(curBmp, 0f, 0f, null)
-            adjacentCacheBitmap?.let { adj ->
-                val x = dragOffsetX - width
+            val progress = (abs(dragOffsetX) / w).coerceIn(0f, 1f)
+            val underScale = 1f - (1f - UNDERLAY_MIN_SCALE) * progress
+            val dimAlpha = (progress * MAX_DIM_ALPHA).toInt().coerceIn(0, MAX_DIM_ALPHA)
+            drawReflowableUnderlay(canvas, curBmp, underScale, dimAlpha)
+            adjacentCacheBitmap?.takeIf { !it.isRecycled }?.let { adj ->
+                val x = dragOffsetX - w
                 canvas.drawBitmap(adj, x, 0f, null)
-                canvas.drawRect(dragOffsetX, 0f, dragOffsetX + 6f * resources.displayMetrics.density, height.toFloat(), shadowPaint)
+                drawEdgeDivider(canvas, dragOffsetX, 1f - progress)
             }
         } else {
             canvas.drawColor(theme.bgColor)
             canvas.drawBitmap(curBmp, dragOffsetX * 0.25f, 0f, null)
         }
+    }
+
+    private fun drawReflowableUnderlay(canvas: Canvas, bitmap: Bitmap, scale: Float, dimAlpha: Int) {
+        canvas.drawColor(theme.bgColor)
+        canvas.save()
+        canvas.scale(scale, scale, width * 0.5f, height * 0.5f)
+        canvas.drawBitmap(bitmap, 0f, 0f, bitmapPaint)
+        canvas.restore()
+        if (dimAlpha > 0) {
+            dimOverlayPaint.color = 0xFF000000.toInt()
+            dimOverlayPaint.alpha = dimAlpha
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimOverlayPaint)
+        }
+    }
+
+    private fun drawEdgeDivider(canvas: Canvas, edgeX: Float, progress: Float) {
+        val dividerWidth = 4f * resources.displayMetrics.density
+        val alpha = ((1f - progress * 0.55f).coerceIn(0.2f, 1f) * 44f).toInt()
+        edgeDividerPaint.color = 0xFF000000.toInt()
+        edgeDividerPaint.alpha = alpha
+        canvas.drawRect(edgeX, 0f, edgeX + dividerWidth, height.toFloat(), edgeDividerPaint)
     }
 
     private fun renderReflowablePageToCanvas(
@@ -520,15 +584,59 @@ class BookPageView @JvmOverloads constructor(
     private fun drawFixedMode(canvas: Canvas) {
         canvas.drawColor(theme.bgColor)
         val bmp = fixedBitmap?.takeIf { !it.isRecycled }
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
         if (bmp != null) {
-            if (dragOffsetX < 0f && fixedNextBitmap != null && !fixedNextBitmap!!.isRecycled) {
-                drawFittedBitmap(canvas, fixedNextBitmap!!, 0f, 1f, 0f, 0f)
-                drawFittedBitmap(canvas, bmp, dragOffsetX, zoomScale, panX, panY)
-            } else if (dragOffsetX > 0f && fixedPrevBitmap != null && !fixedPrevBitmap!!.isRecycled) {
+            if (!motionEnabled || dragOffsetX == 0f) {
                 drawFittedBitmap(canvas, bmp, 0f, zoomScale, panX, panY)
-                drawFittedBitmap(canvas, fixedPrevBitmap!!, dragOffsetX - width, 1f, 0f, 0f)
+            } else if (dragOffsetX < 0f && fixedNextBitmap != null && !fixedNextBitmap!!.isRecycled) {
+                val progress = (abs(dragOffsetX) / w).coerceIn(0f, 1f)
+                val underScale = UNDERLAY_MIN_SCALE + (1f - UNDERLAY_MIN_SCALE) * progress
+                val dimAlpha = ((1f - progress) * MAX_DIM_ALPHA).toInt().coerceIn(0, MAX_DIM_ALPHA)
+
+                canvas.save()
+                canvas.scale(underScale, underScale, w * 0.5f, h * 0.5f)
+                drawFittedBitmap(canvas, fixedNextBitmap!!, 0f, 1f, 0f, 0f)
+                canvas.restore()
+                if (dimAlpha > 0) {
+                    dimOverlayPaint.color = 0xFF000000.toInt()
+                    dimOverlayPaint.alpha = dimAlpha
+                    canvas.drawRect(0f, 0f, w, h, dimOverlayPaint)
+                }
+
+                val edge = w + dragOffsetX
+                pageFillPaint.color = theme.bgColor
+                canvas.drawRect(0f, 0f, edge, h, pageFillPaint)
+                canvas.save()
+                canvas.clipRect(0f, 0f, edge, h)
+                drawFittedBitmap(canvas, bmp, dragOffsetX, zoomScale, panX, panY)
+                canvas.restore()
+                drawEdgeDivider(canvas, edge, progress)
+            } else if (dragOffsetX > 0f && fixedPrevBitmap != null && !fixedPrevBitmap!!.isRecycled) {
+                val progress = (abs(dragOffsetX) / w).coerceIn(0f, 1f)
+                val underScale = 1f - (1f - UNDERLAY_MIN_SCALE) * progress
+                val dimAlpha = (progress * MAX_DIM_ALPHA).toInt().coerceIn(0, MAX_DIM_ALPHA)
+
+                canvas.save()
+                canvas.scale(underScale, underScale, w * 0.5f, h * 0.5f)
+                drawFittedBitmap(canvas, bmp, 0f, zoomScale, panX, panY)
+                canvas.restore()
+                if (dimAlpha > 0) {
+                    dimOverlayPaint.color = 0xFF000000.toInt()
+                    dimOverlayPaint.alpha = dimAlpha
+                    canvas.drawRect(0f, 0f, w, h, dimOverlayPaint)
+                }
+
+                val edge = dragOffsetX
+                pageFillPaint.color = theme.bgColor
+                canvas.drawRect(0f, 0f, edge, h, pageFillPaint)
+                canvas.save()
+                canvas.clipRect(0f, 0f, edge, h)
+                drawFittedBitmap(canvas, fixedPrevBitmap!!, dragOffsetX - w, 1f, 0f, 0f)
+                canvas.restore()
+                drawEdgeDivider(canvas, edge, 1f - progress)
             } else {
-                drawFittedBitmap(canvas, bmp, dragOffsetX * 0.3f, zoomScale, panX, panY)
+                drawFittedBitmap(canvas, bmp, dragOffsetX * 0.25f, zoomScale, panX, panY)
             }
         }
 
@@ -580,13 +688,16 @@ class BookPageView @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                slideAnimator?.cancel()
+                if (slideAnimator?.isRunning == true) {
+                    commitPendingAnimation()
+                }
                 downX = event.x
                 downY = event.y
                 lastTouchX = event.x
                 lastTouchY = event.y
                 isDragging = false
                 isPanningZoom = false
+                zeroMotionDragDx = 0f
             }
 
             MotionEvent.ACTION_MOVE -> {
@@ -612,52 +723,180 @@ class BookPageView @JvmOverloads constructor(
                         isDragging = true
                     }
                     if (isDragging) {
-                        dragOffsetX = dxTotal
-                        invalidate()
+                        if (motionEnabled) {
+                            dragOffsetX = dxTotal
+                            invalidate()
+                        } else {
+                            // Zero-Motion Mode: track gesture without drag animation redraws
+                            zeroMotionDragDx = dxTotal
+                        }
                     }
                 }
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
                 if (isDragging) {
                     val threshold = width * 0.18f
+                    if (!motionEnabled) {
+                        val dx = zeroMotionDragDx
+                        zeroMotionDragDx = 0f
+                        isDragging = false
+                        isPanningZoom = false
+                        when {
+                            dx < -threshold -> (onDragNextCompleted ?: onNextPageRequested)?.invoke()
+                            dx > threshold -> (onDragPrevCompleted ?: onPrevPageRequested)?.invoke()
+                        }
+                        return true
+                    }
+
                     val goNext = dragOffsetX < -threshold && hasNextPage()
                     val goPrev = dragOffsetX > threshold && hasPrevPage()
                     when {
-                        goNext -> animateDragFinish(-width.toFloat()) { onNextPageRequested?.invoke() }
-                        goPrev -> animateDragFinish(width.toFloat()) { onPrevPageRequested?.invoke() }
+                        goNext -> animateDragFinish(-width.toFloat()) {
+                            (onDragNextCompleted ?: onNextPageRequested)?.invoke()
+                        }
+                        goPrev -> animateDragFinish(width.toFloat()) {
+                            (onDragPrevCompleted ?: onPrevPageRequested)?.invoke()
+                        }
                         else -> animateDragFinish(0f, null)
                     }
                 }
                 isDragging = false
                 isPanningZoom = false
+                zeroMotionDragDx = 0f
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                if (isDragging && motionEnabled) {
+                    animateDragFinish(0f, null)
+                }
+                isDragging = false
+                isPanningZoom = false
+                zeroMotionDragDx = 0f
             }
         }
         return true
     }
 
-    private fun hasNextPage(): Boolean = if (fixedMode) fixedNextBitmap != null else nextPage != null
-    private fun hasPrevPage(): Boolean = if (fixedMode) fixedPrevBitmap != null else prevPage != null
+    fun hasNextPage(): Boolean = if (fixedMode) {
+        fixedNextBitmap != null && !fixedNextBitmap!!.isRecycled
+    } else {
+        nextPage != null
+    }
+
+    fun hasPrevPage(): Boolean = if (fixedMode) {
+        fixedPrevBitmap != null && !fixedPrevBitmap!!.isRecycled
+    } else {
+        prevPage != null
+    }
+
+    /**
+     * Immediately finishes any running page-turn animation and invokes its pending callback so
+     * rapid tap / volume-key page turns stay crisp and never drop a turn.
+     */
+    fun commitPendingAnimation() {
+        cancelSlideAnimation(commitPending = true)
+    }
+
+    /**
+     * Animates a forward page turn with M3E emphasized deceleration (210ms), or executes
+     * [onComplete] immediately when [motionEnabled] is false or no adjacent page is ready.
+     */
+    fun animateNextPage(onComplete: () -> Unit) {
+        if (!motionEnabled || width <= 0 || !hasNextPage()) {
+            dragOffsetX = 0f
+            onComplete()
+            return
+        }
+        startSlideAnimation(
+            startX = 0f,
+            targetX = -width.toFloat(),
+            durationMs = PAGE_TURN_DURATION_MS,
+            onComplete = onComplete
+        )
+    }
+
+    /**
+     * Animates a backward page turn with M3E emphasized deceleration (210ms), or executes
+     * [onComplete] immediately when [motionEnabled] is false or no adjacent page is ready.
+     */
+    fun animatePrevPage(onComplete: () -> Unit) {
+        if (!motionEnabled || width <= 0 || !hasPrevPage()) {
+            dragOffsetX = 0f
+            onComplete()
+            return
+        }
+        startSlideAnimation(
+            startX = 0f,
+            targetX = width.toFloat(),
+            durationMs = PAGE_TURN_DURATION_MS,
+            onComplete = onComplete
+        )
+    }
 
     private fun animateDragFinish(targetX: Float, onComplete: (() -> Unit)?) {
-        slideAnimator?.cancel()
+        if (!motionEnabled || width <= 0) {
+            dragOffsetX = 0f
+            onComplete?.invoke()
+            invalidate()
+            return
+        }
         val startX = dragOffsetX
-        slideAnimator = ValueAnimator.ofFloat(startX, targetX).apply {
-            duration = 140L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { anim ->
-                dragOffsetX = anim.animatedValue as Float
+        val remainingFraction = (abs(targetX - startX) / width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val durationMs = (130L + (PAGE_TURN_DURATION_MS - 130L) * remainingFraction).toLong()
+        startSlideAnimation(startX, targetX, durationMs, onComplete)
+    }
+
+    private fun startSlideAnimation(
+        startX: Float,
+        targetX: Float,
+        durationMs: Long,
+        onComplete: (() -> Unit)?
+    ) {
+        cancelSlideAnimation(commitPending = false)
+        pendingSlideComplete = onComplete
+        var wasCanceled = false
+        val anim = ValueAnimator.ofFloat(startX, targetX).apply {
+            duration = durationMs
+            interpolator = M3eMotion.EMPHASIZED_DECELERATE
+            addUpdateListener { va ->
+                dragOffsetX = va.animatedValue as Float
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    wasCanceled = true
+                }
+
                 override fun onAnimationEnd(animation: Animator) {
-                    dragOffsetX = 0f
-                    onComplete?.invoke()
-                    invalidate()
+                    if (slideAnimator === animation) {
+                        slideAnimator = null
+                    }
+                    if (!wasCanceled) {
+                        dragOffsetX = 0f
+                        val callback = pendingSlideComplete
+                        pendingSlideComplete = null
+                        callback?.invoke()
+                        invalidate()
+                    }
                 }
             })
-            start()
         }
+        slideAnimator = anim
+        anim.start()
+    }
+
+    private fun cancelSlideAnimation(commitPending: Boolean) {
+        val running = slideAnimator
+        val pending = pendingSlideComplete
+        slideAnimator = null
+        pendingSlideComplete = null
+        running?.cancel()
+        dragOffsetX = 0f
+        if (commitPending && pending != null) {
+            pending.invoke()
+        }
+        invalidate()
     }
 
     private fun buildTimeAndBatteryString(): String {
@@ -687,5 +926,11 @@ class BookPageView @JvmOverloads constructor(
         "red" -> 0x55E06C75
         "violet", "purple" -> 0x55A882DD
         else -> 0x55E8C547
+    }
+
+    companion object {
+        private const val PAGE_TURN_DURATION_MS = 210L
+        private const val UNDERLAY_MIN_SCALE = 0.965f
+        private const val MAX_DIM_ALPHA = 42
     }
 }

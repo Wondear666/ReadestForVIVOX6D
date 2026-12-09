@@ -76,6 +76,11 @@ class PreferencesStore(context: Context) {
         get() = sp.getBoolean("library_grid_mode", true)
         set(value) = sp.edit().putBoolean("library_grid_mode", value).apply()
 
+    // Material 3 Expressive motion toggle (accessible from top of bookshelf)
+    var motionEnabled: Boolean
+        get() = sp.getBoolean("m3e_motion_enabled", true)
+        set(value) = sp.edit().putBoolean("m3e_motion_enabled", value).apply()
+
     // --- Readest Cloud Auth & Sync ---
     var apiBaseUrl: String
         get() = sp.getString("api_base_url", DEFAULT_API_BASE_URL) ?: DEFAULT_API_BASE_URL

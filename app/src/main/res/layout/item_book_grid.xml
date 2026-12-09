@@ -3,103 +3,125 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="6dp"
-    android:background="@color/surface_card"
-    android:padding="6dp">
+    android:layout_margin="5dp"
+    android:background="@drawable/bg_m3e_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:padding="7dp">
 
-    <ImageView
-        android:id="@+id/ivCover"
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardCover"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@color/cover_placeholder_bg"
-        android:contentDescription="@null"
-        android:scaleType="centerCrop"
+        app:cardBackgroundColor="@color/cover_placeholder_bg"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:cardPreventCornerOverlap="false"
         app:layout_constraintDimensionRatio="H,2:3"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent"
+        app:strokeWidth="0dp">
 
-    <TextView
-        android:id="@+id/tvCoverPlaceholder"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="4"
-        android:padding="8dp"
-        android:textColor="#FFF4ECD8"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="@id/ivCover"
-        app:layout_constraintEnd_toEndOf="@id/ivCover"
-        app:layout_constraintStart_toStartOf="@id/ivCover"
-        app:layout_constraintTop_toTopOf="@id/ivCover" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
 
-    <TextView
-        android:id="@+id/tvFormatBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="4dp"
-        android:background="#BB000000"
-        android:paddingStart="5dp"
-        android:paddingTop="2dp"
-        android:paddingEnd="5dp"
-        android:paddingBottom="2dp"
-        android:textColor="#FFFFFFFF"
-        android:textSize="9sp"
-        android:textStyle="bold"
-        app:layout_constraintStart_toStartOf="@id/ivCover"
-        app:layout_constraintTop_toTopOf="@id/ivCover" />
+            <ImageView
+                android:id="@+id/ivCover"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_m3e_cover_clip"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
 
-    <ImageView
-        android:id="@+id/ivCloudBadge"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:layout_margin="4dp"
-        android:background="@drawable/bg_cloud_badge"
-        android:contentDescription="云端书籍"
-        android:padding="3dp"
-        android:src="@drawable/ic_cloud_download"
-        android:visibility="gone"
-        app:layout_constraintEnd_toEndOf="@id/ivCover"
-        app:layout_constraintTop_toTopOf="@id/ivCover" />
+            <TextView
+                android:id="@+id/tvCoverPlaceholder"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="4"
+                android:padding="10dp"
+                android:textColor="#FAF3E6"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-    <ProgressBar
-        android:id="@+id/pbProgress"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="0dp"
-        android:layout_height="3dp"
-        android:max="100"
-        android:progressTint="@color/brand_accent"
-        app:layout_constraintBottom_toBottomOf="@id/ivCover"
-        app:layout_constraintEnd_toEndOf="@id/ivCover"
-        app:layout_constraintStart_toStartOf="@id/ivCover" />
+            <TextView
+                android:id="@+id/tvFormatBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="6dp"
+                android:background="@drawable/bg_m3e_badge_tertiary"
+                android:paddingStart="6dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/m3e_on_tertiary_container"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/ivCloudBadge"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="6dp"
+                android:background="@drawable/bg_cloud_badge"
+                android:contentDescription="云端书籍"
+                android:padding="4dp"
+                android:src="@drawable/ic_cloud_download"
+                android:visibility="gone" />
+        </FrameLayout>
+    </com.google.android.material.card.MaterialCardView>
 
     <TextView
         android:id="@+id/tvTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginStart="2dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="2dp"
         android:ellipsize="end"
         android:maxLines="2"
-        android:textColor="@color/text_primary"
-        android:textSize="13sp"
+        android:minLines="1"
+        android:textColor="@color/m3e_on_surface"
+        android:textSize="12sp"
         android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/ivCover" />
+        app:layout_constraintTop_toBottomOf="@id/cardCover" />
 
     <TextView
         android:id="@+id/tvMeta"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
         android:layout_marginTop="2dp"
+        android:layout_marginEnd="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="@color/text_secondary"
-        android:textSize="11sp"
+        android:textColor="@color/m3e_on_surface_variant"
+        android:textSize="10sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvTitle" />
+
+    <ProgressBar
+        android:id="@+id/pbProgress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="0dp"
+        android:layout_height="5dp"
+        android:layout_marginStart="2dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="2dp"
+        android:layout_marginBottom="2dp"
+        android:max="100"
+        android:progressDrawable="@drawable/bg_m3e_progress"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tvMeta" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

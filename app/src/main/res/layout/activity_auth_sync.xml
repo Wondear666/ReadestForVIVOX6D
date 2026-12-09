@@ -1,35 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/surface_bg"
+    android:background="@color/m3e_surface"
     android:orientation="vertical">
 
-    <!-- Top bar -->
+    <!-- Expressive Tonal Top Bar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:background="@color/brand_primary"
+        android:layout_height="60dp"
+        android:background="@color/m3e_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
+        android:paddingStart="12dp"
         android:paddingEnd="16dp">
 
         <ImageButton
             android:id="@+id/btnBack"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_m3e_pill_surface"
             android:contentDescription="返回"
-            android:src="@drawable/ic_back" />
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_back"
+            app:tint="@color/m3e_on_surface" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:text="@string/sync_settings_title"
-            android:textColor="@color/text_on_primary"
-            android:textSize="18sp"
+            android:textColor="@color/m3e_on_surface"
+            android:textSize="20sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -42,23 +47,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="24dp">
 
             <!-- Signed-in Account Card -->
             <LinearLayout
                 android:id="@+id/cardSignedIn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@color/surface_card"
+                android:background="@drawable/bg_m3e_card"
                 android:orientation="vertical"
-                android:padding="16dp"
+                android:padding="18dp"
                 android:visibility="gone">
 
                 <TextView
                     android:id="@+id/tvAccountEmail"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -67,7 +75,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/m3e_on_surface_variant"
                     android:textSize="13sp" />
 
                 <Switch
@@ -76,7 +84,7 @@
                     android:layout_height="44dp"
                     android:layout_marginTop="12dp"
                     android:text="@string/auth_auto_sync"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="14sp" />
 
                 <Switch
@@ -84,7 +92,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:text="@string/auth_auto_upload"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="14sp" />
 
                 <LinearLayout
@@ -96,18 +104,20 @@
                     <Button
                         android:id="@+id/btnSyncAll"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="46dp"
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1"
-                        android:text="@string/auth_sync_bidirectional" />
+                        android:text="@string/auth_sync_bidirectional"
+                        app:cornerRadius="22dp"
+                        android:stateListAnimator="@null" />
 
                     <Button
                         android:id="@+id/btnSignOut"
                         style="?android:attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="46dp"
                         android:text="@string/auth_sign_out"
-                        android:textColor="#C62828" />
+                        android:textColor="@color/m3e_error" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -116,15 +126,15 @@
                 android:id="@+id/cardSignIn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@color/surface_card"
+                android:background="@drawable/bg_m3e_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="登录 Readest 云端账号"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -138,28 +148,34 @@
                     <Button
                         android:id="@+id/btnTabPassword"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:text="@string/auth_tab_password"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="20dp"
+                        android:stateListAnimator="@null" />
 
                     <Button
                         android:id="@+id/btnTabOtp"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:text="@string/auth_tab_otp"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="20dp"
+                        android:stateListAnimator="@null" />
 
                     <Button
                         android:id="@+id/btnTabDevice"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="40dp"
                         android:layout_weight="1"
                         android:text="@string/auth_tab_device"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="20dp"
+                        android:stateListAnimator="@null" />
                 </LinearLayout>
 
                 <!-- Password Login Panel -->
@@ -174,25 +190,39 @@
                         android:id="@+id/etEmail"
                         android:layout_width="match_parent"
                         android:layout_height="46dp"
+                        android:background="@drawable/bg_m3e_pill_surface"
                         android:hint="@string/auth_email_hint"
                         android:inputType="textEmailAddress"
-                        android:maxLines="1" />
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:singleLine="true"
+                        android:textColor="@color/m3e_on_surface"
+                        android:textColorHint="@color/m3e_on_surface_variant"
+                        android:textSize="14sp" />
 
                     <EditText
                         android:id="@+id/etPassword"
                         android:layout_width="match_parent"
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_m3e_pill_surface"
                         android:hint="@string/auth_password_hint"
                         android:inputType="textPassword"
-                        android:maxLines="1" />
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:singleLine="true"
+                        android:textColor="@color/m3e_on_surface"
+                        android:textColorHint="@color/m3e_on_surface_variant"
+                        android:textSize="14sp" />
 
                     <Button
                         android:id="@+id/btnLoginPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="46dp"
                         android:layout_marginTop="12dp"
-                        android:text="@string/auth_sign_in" />
+                        android:text="@string/auth_sign_in"
+                        app:cornerRadius="22dp"
+                        android:stateListAnimator="@null" />
                 </LinearLayout>
 
                 <!-- OTP Login Panel -->
@@ -208,32 +238,48 @@
                         android:id="@+id/etOtpEmail"
                         android:layout_width="match_parent"
                         android:layout_height="46dp"
+                        android:background="@drawable/bg_m3e_pill_surface"
                         android:hint="@string/auth_email_hint"
                         android:inputType="textEmailAddress"
-                        android:maxLines="1" />
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:singleLine="true"
+                        android:textColor="@color/m3e_on_surface"
+                        android:textColorHint="@color/m3e_on_surface_variant"
+                        android:textSize="14sp" />
 
                     <Button
                         android:id="@+id/btnSendOtp"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
+                        android:layout_height="44dp"
                         android:layout_marginTop="8dp"
-                        android:text="@string/auth_send_otp" />
+                        android:text="@string/auth_send_otp"
+                        app:cornerRadius="22dp"
+                        android:stateListAnimator="@null" />
 
                     <EditText
                         android:id="@+id/etOtpCode"
                         android:layout_width="match_parent"
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_m3e_pill_surface"
                         android:hint="@string/auth_otp_hint"
                         android:inputType="number"
-                        android:maxLines="1" />
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:singleLine="true"
+                        android:textColor="@color/m3e_on_surface"
+                        android:textColorHint="@color/m3e_on_surface_variant"
+                        android:textSize="14sp" />
 
                     <Button
                         android:id="@+id/btnVerifyOtp"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="46dp"
                         android:layout_marginTop="10dp"
-                        android:text="验证并登录" />
+                        android:text="验证并登录"
+                        app:cornerRadius="22dp"
+                        android:stateListAnimator="@null" />
                 </LinearLayout>
 
                 <!-- Device Code Login Panel -->
@@ -248,8 +294,10 @@
                     <Button
                         android:id="@+id/btnRequestDeviceCode"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
-                        android:text="@string/auth_request_device_code" />
+                        android:layout_height="46dp"
+                        android:text="@string/auth_request_device_code"
+                        app:cornerRadius="22dp"
+                        android:stateListAnimator="@null" />
 
                     <TextView
                         android:id="@+id/tvDeviceCode"
@@ -258,7 +306,7 @@
                         android:layout_marginTop="12dp"
                         android:gravity="center"
                         android:letterSpacing="0.15"
-                        android:textColor="@color/brand_primary"
+                        android:textColor="@color/m3e_primary"
                         android:textSize="26sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
@@ -269,7 +317,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:gravity="center"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="@color/m3e_on_surface_variant"
                         android:textIsSelectable="true"
                         android:textSize="13sp"
                         android:visibility="gone" />
@@ -281,10 +329,13 @@
                 android:id="@+id/tvSyncStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="#E8F1F6"
-                android:padding="12dp"
-                android:textColor="@color/brand_primary_dark"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_m3e_banner"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp"
+                android:textColor="@color/m3e_on_secondary_container"
                 android:textSize="13sp"
                 android:visibility="gone" />
 
@@ -293,9 +344,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:background="@color/surface_card"
+                android:background="@drawable/bg_m3e_card"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <TextView
                     android:id="@+id/tvToggleAdvanced"
@@ -304,7 +355,7 @@
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:text="▸ 高级服务器设置（自建 Readest 实例）"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -312,7 +363,7 @@
                     android:id="@+id/panelAdvanced"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
@@ -320,42 +371,55 @@
                         android:id="@+id/etApiBaseUrl"
                         android:layout_width="match_parent"
                         android:layout_height="44dp"
+                        android:background="@drawable/bg_m3e_pill_surface"
                         android:hint="API Base URL"
                         android:inputType="textUri"
-                        android:maxLines="1"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:singleLine="true"
+                        android:textColor="@color/m3e_on_surface"
+                        android:textColorHint="@color/m3e_on_surface_variant"
                         android:textSize="13sp" />
 
                     <EditText
                         android:id="@+id/etSupabaseUrl"
                         android:layout_width="match_parent"
                         android:layout_height="44dp"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_m3e_pill_surface"
                         android:hint="Supabase URL"
                         android:inputType="textUri"
-                        android:maxLines="1"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:singleLine="true"
+                        android:textColor="@color/m3e_on_surface"
+                        android:textColorHint="@color/m3e_on_surface_variant"
                         android:textSize="13sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="10dp"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/btnSaveServer"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="42dp"
                             android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:text="保存服务器配置"
-                            android:textSize="12sp" />
+                            android:textSize="12sp"
+                            app:cornerRadius="20dp"
+                            android:stateListAnimator="@null" />
 
                         <Button
                             android:id="@+id/btnResetServer"
                             style="?android:attr/borderlessButtonStyle"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
+                            android:layout_height="42dp"
                             android:text="@string/auth_reset_defaults"
+                            android:textColor="@color/m3e_primary"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -366,16 +430,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:layout_marginBottom="24dp"
-                android:background="@color/surface_card"
+                android:background="@drawable/bg_m3e_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/kosync_section_title"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -385,60 +448,80 @@
                     android:layout_height="44dp"
                     android:layout_marginTop="6dp"
                     android:text="@string/kosync_enable"
-                    android:textColor="@color/text_primary"
+                    android:textColor="@color/m3e_on_surface"
                     android:textSize="14sp" />
 
                 <EditText
                     android:id="@+id/etKosyncUrl"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_m3e_pill_surface"
                     android:hint="KOSync 服务器地址"
                     android:inputType="textUri"
-                    android:maxLines="1"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:singleLine="true"
+                    android:textColor="@color/m3e_on_surface"
+                    android:textColorHint="@color/m3e_on_surface_variant"
                     android:textSize="13sp" />
 
                 <EditText
                     android:id="@+id/etKosyncUser"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_m3e_pill_surface"
                     android:hint="KOSync 用户名"
                     android:inputType="text"
-                    android:maxLines="1"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:singleLine="true"
+                    android:textColor="@color/m3e_on_surface"
+                    android:textColorHint="@color/m3e_on_surface_variant"
                     android:textSize="13sp" />
 
                 <EditText
                     android:id="@+id/etKosyncPassword"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_m3e_pill_surface"
                     android:hint="KOSync 密码（留空保持不变）"
                     android:inputType="textPassword"
-                    android:maxLines="1"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:singleLine="true"
+                    android:textColor="@color/m3e_on_surface"
+                    android:textColorHint="@color/m3e_on_surface_variant"
                     android:textSize="13sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btnSaveKosync"
                         android:layout_width="0dp"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:text="保存 KOSync"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="20dp"
+                        android:stateListAnimator="@null" />
 
                     <Button
                         android:id="@+id/btnTestKosync"
                         android:layout_width="0dp"
-                        android:layout_height="40dp"
+                        android:layout_height="42dp"
                         android:layout_weight="1"
                         android:text="@string/kosync_test"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        app:cornerRadius="20dp"
+                        android:stateListAnimator="@null" />
                 </LinearLayout>
             </LinearLayout>
 

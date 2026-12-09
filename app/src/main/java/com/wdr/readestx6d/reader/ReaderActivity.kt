@@ -2,8 +2,11 @@ package com.wdr.readestx6d.reader
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
@@ -26,6 +29,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -52,6 +56,7 @@ import com.wdr.readestx6d.engine.ParagraphBlock
 import com.wdr.readestx6d.perf.BitmapPoolCache
 import com.wdr.readestx6d.perf.Mt6752Executors
 import com.wdr.readestx6d.ui.LocalFilePickerActivity
+import com.wdr.readestx6d.ui.M3eMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -117,8 +122,11 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun setupViews() {
-        binding.bookPageView.onNextPageRequested = { turnNextPage() }
-        binding.bookPageView.onPrevPageRequested = { turnPrevPage() }
+        binding.bookPageView.motionEnabled = prefs.motionEnabled
+        binding.bookPageView.onNextPageRequested = { turnNextPage(animate = true) }
+        binding.bookPageView.onPrevPageRequested = { turnPrevPage(animate = true) }
+        binding.bookPageView.onDragNextCompleted = { turnNextPage(animate = false) }
+        binding.bookPageView.onDragPrevCompleted = { turnPrevPage(animate = false) }
         binding.bookPageView.onCenterTap = { toggleHud() }
         binding.bookPageView.onTextLongPressed = { start, end, text ->
             showHighlightDialog(start, end, text)
@@ -179,11 +187,29 @@ class ReaderActivity : AppCompatActivity() {
             showDrawerTab(showToc = true)
             binding.drawerLayout.openDrawer(GravityCompat.START)
         }
-        binding.btnQuickTheme.setOnClickListener { cycleTheme() }
+        binding.btnQuickTheme.setOnClickListener {
+            M3eMotion.springPop(binding.btnQuickTheme, prefs.motionEnabled)
+            cycleTheme()
+        }
         binding.btnSettings.setOnClickListener {
             setHudVisible(false)
             showSettingsSheet()
         }
+
+        // Attach M3E tactile spring press feedback to HUD controls
+        val motionCheck = { prefs.motionEnabled }
+        listOf<View>(
+            binding.btnBack,
+            binding.btnSearch,
+            binding.btnBookmark,
+            binding.btnSyncNow,
+            binding.btnDrawer,
+            binding.btnPrevChapter,
+            binding.btnNextChapter,
+            binding.btnQuickToc,
+            binding.btnQuickTheme,
+            binding.btnSettings
+        ).forEach { M3eMotion.attachSpringPress(it, motionCheck) }
 
         binding.seekProgress.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -493,13 +519,24 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    private fun turnNextPage() {
+    private fun turnNextPage(animate: Boolean = true) {
         val doc = document ?: return
         if (hudVisible) setHudVisible(false)
 
+        if (binding.bookPageView.visibility == View.VISIBLE) {
+            binding.bookPageView.commitPendingAnimation()
+        }
+
         if (doc.contentKind == ContentKind.FIXED_IMAGE_PAGES) {
             if (currentChapterIndex < doc.chapters.lastIndex) {
-                loadAndDisplayChapter(currentChapterIndex + 1)
+                val nextIdx = currentChapterIndex + 1
+                if (animate && prefs.motionEnabled && binding.bookPageView.hasNextPage()) {
+                    binding.bookPageView.animateNextPage {
+                        loadAndDisplayChapter(nextIdx)
+                    }
+                } else {
+                    loadAndDisplayChapter(nextIdx)
+                }
             } else {
                 Toast.makeText(this, "已是最后一页", Toast.LENGTH_SHORT).show()
             }
@@ -507,27 +544,59 @@ class ReaderActivity : AppCompatActivity() {
         }
 
         if (prefs.readingMode == ReadingMode.SCROLLED) {
-            binding.rvScrollReader.smoothScrollBy(0, (binding.rvScrollReader.height * 0.85f).toInt())
+            val dy = (binding.rvScrollReader.height * 0.85f).toInt()
+            if (prefs.motionEnabled) {
+                binding.rvScrollReader.smoothScrollBy(0, dy)
+            } else {
+                binding.rvScrollReader.scrollBy(0, dy)
+            }
             return
         }
 
         if (currentPageIndex < currentPages.lastIndex) {
-            currentPageIndex++
-            renderCurrentPaginatedPage()
+            val commit = {
+                if (currentPageIndex < currentPages.lastIndex) {
+                    currentPageIndex++
+                    renderCurrentPaginatedPage()
+                }
+            }
+            if (animate && prefs.motionEnabled && binding.bookPageView.hasNextPage()) {
+                binding.bookPageView.animateNextPage(commit)
+            } else {
+                commit()
+            }
         } else if (currentChapterIndex < doc.chapters.lastIndex) {
-            loadAndDisplayChapter(currentChapterIndex + 1, targetCharOffset = 0)
+            val nextChapter = currentChapterIndex + 1
+            if (animate && prefs.motionEnabled && binding.bookPageView.hasNextPage()) {
+                binding.bookPageView.animateNextPage {
+                    loadAndDisplayChapter(nextChapter, targetCharOffset = 0)
+                }
+            } else {
+                loadAndDisplayChapter(nextChapter, targetCharOffset = 0)
+            }
         } else {
             Toast.makeText(this, "已读完最后一页", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun turnPrevPage() {
+    private fun turnPrevPage(animate: Boolean = true) {
         val doc = document ?: return
         if (hudVisible) setHudVisible(false)
 
+        if (binding.bookPageView.visibility == View.VISIBLE) {
+            binding.bookPageView.commitPendingAnimation()
+        }
+
         if (doc.contentKind == ContentKind.FIXED_IMAGE_PAGES) {
             if (currentChapterIndex > 0) {
-                loadAndDisplayChapter(currentChapterIndex - 1)
+                val prevIdx = currentChapterIndex - 1
+                if (animate && prefs.motionEnabled && binding.bookPageView.hasPrevPage()) {
+                    binding.bookPageView.animatePrevPage {
+                        loadAndDisplayChapter(prevIdx)
+                    }
+                } else {
+                    loadAndDisplayChapter(prevIdx)
+                }
             } else {
                 Toast.makeText(this, "已是第一页", Toast.LENGTH_SHORT).show()
             }
@@ -535,15 +604,36 @@ class ReaderActivity : AppCompatActivity() {
         }
 
         if (prefs.readingMode == ReadingMode.SCROLLED) {
-            binding.rvScrollReader.smoothScrollBy(0, -(binding.rvScrollReader.height * 0.85f).toInt())
+            val dy = -(binding.rvScrollReader.height * 0.85f).toInt()
+            if (prefs.motionEnabled) {
+                binding.rvScrollReader.smoothScrollBy(0, dy)
+            } else {
+                binding.rvScrollReader.scrollBy(0, dy)
+            }
             return
         }
 
         if (currentPageIndex > 0) {
-            currentPageIndex--
-            renderCurrentPaginatedPage()
+            val commit = {
+                if (currentPageIndex > 0) {
+                    currentPageIndex--
+                    renderCurrentPaginatedPage()
+                }
+            }
+            if (animate && prefs.motionEnabled && binding.bookPageView.hasPrevPage()) {
+                binding.bookPageView.animatePrevPage(commit)
+            } else {
+                commit()
+            }
         } else if (currentChapterIndex > 0) {
-            loadAndDisplayChapter(currentChapterIndex - 1, goToLastPage = true)
+            val prevChapter = currentChapterIndex - 1
+            if (animate && prefs.motionEnabled && binding.bookPageView.hasPrevPage()) {
+                binding.bookPageView.animatePrevPage {
+                    loadAndDisplayChapter(prevChapter, goToLastPage = true)
+                }
+            } else {
+                loadAndDisplayChapter(prevChapter, goToLastPage = true)
+            }
         } else {
             Toast.makeText(this, "已是第一页", Toast.LENGTH_SHORT).show()
         }
@@ -601,9 +691,18 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun setHudVisible(visible: Boolean) {
         hudVisible = visible
-        val vis = if (visible) View.VISIBLE else View.GONE
-        binding.topHud.visibility = vis
-        binding.bottomHud.visibility = vis
+        M3eMotion.setFloatingBarVisible(
+            view = binding.topHud,
+            visible = visible,
+            slideFromTop = true,
+            enabled = prefs.motionEnabled
+        )
+        M3eMotion.setFloatingBarVisible(
+            view = binding.bottomHud,
+            visible = visible,
+            slideFromTop = false,
+            enabled = prefs.motionEnabled
+        )
         updateSystemBars(showBars = visible)
     }
 
@@ -675,6 +774,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun toggleBookmark() {
+        M3eMotion.springPop(binding.btnBookmark, prefs.motionEnabled)
         val existing = findCurrentPageBookmark()
         lifecycleScope.launch {
             val now = System.currentTimeMillis()
@@ -734,6 +834,8 @@ class ReaderActivity : AppCompatActivity() {
         binding.btnBookmark.setImageResource(
             if (hasBm) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark
         )
+        val tintColor = if (hasBm) 0xFFD97736.toInt() else 0xFF1C1B18.toInt()
+        ImageViewCompat.setImageTintList(binding.btnBookmark, ColorStateList.valueOf(tintColor))
     }
 
     private fun showHighlightDialog(startOffset: Int, endOffset: Int, selectedText: String) {
@@ -906,12 +1008,70 @@ class ReaderActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.dialog_reader_settings, null)
         dialog.setContentView(view)
+        dialog.setOnShowListener {
+            dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+        }
 
         val tvFontVal = view.findViewById<TextView>(R.id.tvFontSizeVal)
         val tvLineVal = view.findViewById<TextView>(R.id.tvLineHeightVal)
         val tvMarginVal = view.findViewById<TextView>(R.id.tvMarginVal)
         val tvFontName = view.findViewById<TextView>(R.id.tvCustomFontName)
         val swVol = view.findViewById<Switch>(R.id.switchVolumePaging)
+        val swMotion = view.findViewById<Switch>(R.id.switchReaderMotion)
+
+        val btnFontMinus = view.findViewById<Button>(R.id.btnFontMinus)
+        val btnFontPlus = view.findViewById<Button>(R.id.btnFontPlus)
+        val btnLineMinus = view.findViewById<Button>(R.id.btnLineMinus)
+        val btnLinePlus = view.findViewById<Button>(R.id.btnLinePlus)
+        val btnMarginMinus = view.findViewById<Button>(R.id.btnMarginMinus)
+        val btnMarginPlus = view.findViewById<Button>(R.id.btnMarginPlus)
+
+        val btnThemeLight = view.findViewById<Button>(R.id.btnThemeLight)
+        val btnThemeSepia = view.findViewById<Button>(R.id.btnThemeSepia)
+        val btnThemeDark = view.findViewById<Button>(R.id.btnThemeDark)
+        val btnThemeAmoled = view.findViewById<Button>(R.id.btnThemeAmoled)
+
+        val btnModePaginated = view.findViewById<Button>(R.id.btnModePaginated)
+        val btnModeScrolled = view.findViewById<Button>(R.id.btnModeScrolled)
+        val btnPickFont = view.findViewById<Button>(R.id.btnPickFont)
+        val btnResetFont = view.findViewById<Button>(R.id.btnResetFont)
+
+        val swatchButtons = listOf(
+            btnThemeLight to ReaderTheme.LIGHT,
+            btnThemeSepia to ReaderTheme.SEPIA,
+            btnThemeDark to ReaderTheme.DARK,
+            btnThemeAmoled to ReaderTheme.AMOLED_BLACK
+        )
+
+        fun styleSwatch(btn: Button, theme: ReaderTheme, selected: Boolean) {
+            val radiusPx = dpToPx(18f).toFloat()
+            val strokePx = dpToPx(if (selected) 2.5f else 1.5f)
+            val strokeColor = if (selected) 0xFF165B63.toInt() else 0xFFCFC8BC.toInt()
+            btn.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusPx
+                setColor(theme.bgColor)
+                setStroke(strokePx, strokeColor)
+            }
+            btn.setTextColor(theme.textColor)
+        }
+
+        fun refreshVisualStates() {
+            val curTheme = prefs.readerTheme
+            swatchButtons.forEach { (btn, theme) ->
+                styleSwatch(btn, theme, theme == curTheme)
+            }
+            val isPaginated = prefs.readingMode == ReadingMode.PAGINATED
+            btnModePaginated.setBackgroundResource(
+                if (isPaginated) R.drawable.bg_reader_m3e_tonal_pill_active else R.drawable.bg_reader_m3e_tonal_pill
+            )
+            btnModePaginated.setTextColor(if (isPaginated) Color.WHITE else 0xFF1C1B18.toInt())
+            btnModeScrolled.setBackgroundResource(
+                if (!isPaginated) R.drawable.bg_reader_m3e_tonal_pill_active else R.drawable.bg_reader_m3e_tonal_pill
+            )
+            btnModeScrolled.setTextColor(if (!isPaginated) Color.WHITE else 0xFF1C1B18.toInt())
+        }
 
         fun refreshLabels() {
             tvFontVal.text = "${prefs.fontSizeSp.toInt()} sp"
@@ -920,6 +1080,8 @@ class ReaderActivity : AppCompatActivity() {
             val fPath = prefs.customFontPath
             tvFontName.text = if (!fPath.isNullOrBlank()) File(fPath).name else getString(R.string.reader_font_default)
             swVol.isChecked = prefs.volumeKeyPaging
+            swMotion.isChecked = prefs.motionEnabled
+            refreshVisualStates()
         }
         refreshLabels()
 
@@ -928,52 +1090,69 @@ class ReaderActivity : AppCompatActivity() {
             loadAndDisplayChapter(currentChapterIndex, targetCharOffset = currentCharOffset)
         }
 
-        view.findViewById<Button>(R.id.btnFontMinus).setOnClickListener {
+        val motionCheck = { prefs.motionEnabled }
+        listOf<View>(
+            btnFontMinus, btnFontPlus,
+            btnLineMinus, btnLinePlus,
+            btnMarginMinus, btnMarginPlus,
+            btnThemeLight, btnThemeSepia, btnThemeDark, btnThemeAmoled,
+            btnModePaginated, btnModeScrolled,
+            btnPickFont, btnResetFont
+        ).forEach { M3eMotion.attachSpringPress(it, motionCheck) }
+
+        btnFontMinus.setOnClickListener {
             prefs.fontSizeSp = (prefs.fontSizeSp - 1f).coerceAtLeast(12f)
             refreshLabels()
             repaginate()
         }
-        view.findViewById<Button>(R.id.btnFontPlus).setOnClickListener {
+        btnFontPlus.setOnClickListener {
             prefs.fontSizeSp = (prefs.fontSizeSp + 1f).coerceAtMost(36f)
             refreshLabels()
             repaginate()
         }
-        view.findViewById<Button>(R.id.btnLineMinus).setOnClickListener {
+        btnLineMinus.setOnClickListener {
             prefs.lineHeightMultiplier = (prefs.lineHeightMultiplier - 0.1f).coerceAtLeast(1.1f)
             refreshLabels()
             repaginate()
         }
-        view.findViewById<Button>(R.id.btnLinePlus).setOnClickListener {
+        btnLinePlus.setOnClickListener {
             prefs.lineHeightMultiplier = (prefs.lineHeightMultiplier + 0.1f).coerceAtMost(2.4f)
             refreshLabels()
             repaginate()
         }
-        view.findViewById<Button>(R.id.btnMarginMinus).setOnClickListener {
+        btnMarginMinus.setOnClickListener {
             prefs.marginHorizontalDp = (prefs.marginHorizontalDp - 4f).coerceAtLeast(8f)
             refreshLabels()
             repaginate()
         }
-        view.findViewById<Button>(R.id.btnMarginPlus).setOnClickListener {
+        btnMarginPlus.setOnClickListener {
             prefs.marginHorizontalDp = (prefs.marginHorizontalDp + 4f).coerceAtMost(48f)
             refreshLabels()
             repaginate()
         }
 
-        view.findViewById<Button>(R.id.btnThemeLight).setOnClickListener { applyReaderTheme(ReaderTheme.LIGHT) }
-        view.findViewById<Button>(R.id.btnThemeSepia).setOnClickListener { applyReaderTheme(ReaderTheme.SEPIA) }
-        view.findViewById<Button>(R.id.btnThemeDark).setOnClickListener { applyReaderTheme(ReaderTheme.DARK) }
-        view.findViewById<Button>(R.id.btnThemeAmoled).setOnClickListener { applyReaderTheme(ReaderTheme.AMOLED_BLACK) }
+        swatchButtons.forEach { (btn, theme) ->
+            btn.setOnClickListener {
+                applyReaderTheme(theme)
+                refreshVisualStates()
+                M3eMotion.springPop(btn, prefs.motionEnabled)
+            }
+        }
 
-        view.findViewById<Button>(R.id.btnModePaginated).setOnClickListener {
+        btnModePaginated.setOnClickListener {
+            M3eMotion.springPop(btnModePaginated, prefs.motionEnabled)
             if (prefs.readingMode != ReadingMode.PAGINATED) {
                 prefs.readingMode = ReadingMode.PAGINATED
+                refreshVisualStates()
                 updateReadingModeVisibility()
                 repaginate()
             }
         }
-        view.findViewById<Button>(R.id.btnModeScrolled).setOnClickListener {
+        btnModeScrolled.setOnClickListener {
+            M3eMotion.springPop(btnModeScrolled, prefs.motionEnabled)
             if (prefs.readingMode != ReadingMode.SCROLLED) {
                 prefs.readingMode = ReadingMode.SCROLLED
+                refreshVisualStates()
                 updateReadingModeVisibility()
                 loadAndDisplayChapter(currentChapterIndex, targetCharOffset = currentCharOffset)
             }
@@ -983,7 +1162,15 @@ class ReaderActivity : AppCompatActivity() {
             prefs.volumeKeyPaging = isChecked
         }
 
-        view.findViewById<Button>(R.id.btnPickFont).setOnClickListener {
+        swMotion.setOnCheckedChangeListener { _, isChecked ->
+            prefs.motionEnabled = isChecked
+            binding.bookPageView.motionEnabled = isChecked
+            if (isChecked) {
+                M3eMotion.springPop(swMotion, true, fromScale = 0.96f)
+            }
+        }
+
+        btnPickFont.setOnClickListener {
             dialog.dismiss()
             val pickIntent = Intent(this, LocalFilePickerActivity::class.java).apply {
                 putExtra(LocalFilePickerActivity.EXTRA_MODE, LocalFilePickerActivity.MODE_FONTS)
@@ -991,7 +1178,7 @@ class ReaderActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(pickIntent, REQ_PICK_FONT)
         }
-        view.findViewById<Button>(R.id.btnResetFont).setOnClickListener {
+        btnResetFont.setOnClickListener {
             prefs.customFontPath = null
             loadTypeface()
             refreshLabels()
@@ -1126,7 +1313,16 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        binding.bookPageView.motionEnabled = prefs.motionEnabled
         updateSystemBars(showBars = hudVisible)
+    }
+
+    override fun finish() {
+        super.finish()
+        if (!prefs.motionEnabled) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     override fun onPause() {

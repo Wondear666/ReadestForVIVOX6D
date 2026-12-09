@@ -81,6 +81,7 @@ dependencies {
     implementation("androidx.drawerlayout:drawerlayout:1.2.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
 
     // Coroutines for MT6752 multi-core background dispatch
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

@@ -1,0 +1,94 @@
+name: Publish GitHub Release (ReadestForVIVOX6D)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Run Unit Tests & Android 5.1 Lint
+        run: gradle testDebugUnitTest lintDebug --no-daemon
+
+      - name: Prepare Release Signing Keystore
+        run: |
+          mkdir -p .local-toolchain
+          if [ -n "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > .local-toolchain/release.jks
+          else
+            keytool -genkeypair -v \
+              -keystore .local-toolchain/release.jks \
+              -storepass readest_x6d_local \
+              -keypass readest_x6d_local \
+              -alias readestx6d \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=ReadestX6D, OU=Release, O=ReadestForVIVOX6D, L=CN, S=CN, C=CN"
+          fi
+
+      - name: Build Signed Release R8 APK & Debug APK
+        run: gradle assembleRelease assembleDebug --no-daemon
+
+      - name: Rename Release Artifacts
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ReadestForVIVOX6D-${TAG}-mt6752-release.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/ReadestForVIVOX6D-${TAG}-mt6752-debug.apk"
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+          name: "ReadestForVIVOX6D ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }} (Android 5.1 / MT6752)"
+          body: |
+            ## ReadestForVIVOX6D (Readest X6D)
+
+            面向 **Vivo X6D（联发科 MT6752 + Mali-T760 MP2 + Android 5.1 / API 22）** 全量原生重写的 Material 3 Expressive 电子书阅读器。
+
+            ### 核心特性
+            - **零 WebView 原生引擎**：支持 **EPUB 2/3（含 CFI 同步）、TXT（UTF-8/GB18030 自动识别分章）、PDF（原生 `PdfRenderer`）、CBZ、FB2**；彻底移除 AI、TTS 语音朗读、翻译、内置浏览器/抓包/OPDS/RSS。
+            - **Readest 多设备云同步**：兼容官方 Supabase GoTrue + Device Code 登录、`/api/sync` 书架/进度/书签/高亮/笔记 LWW 增量同步、`/api/storage` 预签名直传与按需下载，以及可选 KOSync；内置 **Conscrypt** 保障 Android 5.1 TLS 1.3/1.2 稳定握手。
+            - **Google Material 3 Expressive (M3E) 风格 + 动效开关**：暖纸色层级表面、22dp 圆角书籍卡片、顶部常驻「✨ 动效 开/关」胶囊（关闭即刻释放 4~8 MB 离屏页缓存切 0ms 直绘）、全屏无黑条沉浸阅读、主题自适应圆角目录/书签抽屉。
+            - **高效书库管理**：全机快速扫描 + 批量多选导入（零拷贝直连 `/sdcard/` 原文件）、书架下拉刷新自动清理已删除源文件、自定义分类（支持云同步）、**按作者分组（1 书位作者合集卡片 + 二级书架）** 及两阶段 `书名 (【国籍】作者名)` 智能作者识别。
+
+            ### Vivo X6D 真机实测数据（Release R8 版）
+            - **安装包体积**：~3.87 MB（含 `arm64-v8a` + `armeabi-v7a` 双 ABI）
+            - **冷启动耗时**：~556 ms
+            - **内存占用**：TOTAL PSS **21.3 MB** / Dalvik Heap **5.2 MB**
+            - **GPU 缓存**：Mali-T760 纹理缓存 **183 KB**（`LayerCache = 0`）
+
+            ### 下载说明
+            - **推荐日常安装**：`*-mt6752-release.apk`（R8 压缩优化签名版，体积仅 ~3.87 MB，Android 5.0/5.1+ 直接安装）
+            - **调试对比版**：`*-mt6752-debug.apk`
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt

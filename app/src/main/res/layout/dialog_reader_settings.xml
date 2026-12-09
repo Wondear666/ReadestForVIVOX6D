@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#1E2025">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/reader_settings_title"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- Font size row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/reader_font_size"
+                android:textColor="#D0D4DC"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnFontMinus"
+                android:layout_width="52dp"
+                android:layout_height="38dp"
+                android:text="A-"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvFontSizeVal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="#FFFFFFFF"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnFontPlus"
+                android:layout_width="52dp"
+                android:layout_height="38dp"
+                android:text="A+"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Line height row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/reader_line_height"
+                android:textColor="#D0D4DC"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnLineMinus"
+                android:layout_width="52dp"
+                android:layout_height="38dp"
+                android:text="-"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvLineHeightVal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="#FFFFFFFF"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnLinePlus"
+                android:layout_width="52dp"
+                android:layout_height="38dp"
+                android:text="+"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- Margin row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:text="@string/reader_margin"
+                android:textColor="#D0D4DC"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnMarginMinus"
+                android:layout_width="52dp"
+                android:layout_height="38dp"
+                android:text="-"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvMarginVal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="#FFFFFFFF"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnMarginPlus"
+                android:layout_width="52dp"
+                android:layout_height="38dp"
+                android:text="+"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- Theme picker -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/reader_theme"
+            android:textColor="#D0D4DC"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnThemeLight"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#FFFFFF"
+                android:text="纯白"
+                android:textColor="#1E1E1E"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnThemeSepia"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#F4ECD8"
+                android:text="护眼"
+                android:textColor="#3A2F22"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnThemeDark"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#2A2D34"
+                android:text="深灰"
+                android:textColor="#D8DAE0"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnThemeAmoled"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:backgroundTint="#000000"
+                android:text="纯黑"
+                android:textColor="#D0D0D0"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Reading Mode -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/reader_mode"
+            android:textColor="#D0D4DC"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnModePaginated"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="@string/reader_mode_paginated"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnModeScrolled"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:text="@string/reader_mode_scrolled"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Volume key paging -->
+        <Switch
+            android:id="@+id/switchVolumePaging"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="10dp"
+            android:text="@string/reader_volume_paging"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+
+        <!-- Custom TTF font picker -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvCustomFontName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/reader_font_default"
+                android:textColor="#D0D4DC"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnPickFont"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:text="选择字体"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnResetFont"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:text="@string/reader_reset_font"
+                android:textColor="#A6ADB8"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

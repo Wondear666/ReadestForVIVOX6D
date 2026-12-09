@@ -1,0 +1,23 @@
+# Isolated local portable toolchain (never commit!)
+.local-toolchain/
+local.properties
+
+# Gradle & Android build artifacts
+.gradle/
+build/
+*/build/
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.keystore
+*.jks

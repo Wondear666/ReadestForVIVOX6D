@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#2E6F95</color>
+    <color name="brand_primary_dark">#1F5170</color>
+    <color name="brand_accent">#D97736</color>
+
+    <color name="surface_bg">#F7F6F2</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_divider">#E3E0D8</color>
+    <color name="text_primary">#1D1D1F</color>
+    <color name="text_secondary">#66666B</color>
+    <color name="text_on_primary">#FFFFFF</color>
+
+    <!-- Reader Themes -->
+    <color name="amoled_bg">#000000</color>
+    <color name="amoled_text">#D0D0D0</color>
+    <color name="dark_bg">#1A1C1E</color>
+    <color name="dark_text">#D8DAE0</color>
+    <color name="sepia_bg">#F4ECD8</color>
+    <color name="sepia_text">#3A2F22</color>
+    <color name="light_bg">#FFFFFF</color>
+    <color name="light_text">#1E1E1E</color>
+
+    <!-- Reader HUD overlay -->
+    <color name="reader_hud_bg">#EE1C1E22</color>
+    <color name="reader_hud_text">#F0F2F5</color>
+    <color name="reader_hud_secondary">#A6ADB8</color>
+    <color name="reader_drawer_bg">#181A1E</color>
+
+    <!-- Highlight Colors (translucent for Canvas & solid for picker dots) -->
+    <color name="hl_yellow">#FFE8C547</color>
+    <color name="hl_green">#FF5BB974</color>
+    <color name="hl_blue">#FF5B9BD5</color>
+    <color name="hl_red">#FFE06C75</color>
+    <color name="hl_violet">#FFA882DD</color>
+
+    <color name="badge_bg">#222E6F95</color>
+    <color name="cloud_badge_bg">#CC1F5170</color>
+    <color name="cover_placeholder_bg">#2C3E50</color>
+</resources>

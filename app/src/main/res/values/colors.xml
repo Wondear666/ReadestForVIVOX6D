@@ -2,6 +2,7 @@
 <resources>
     <!-- Material 3 Expressive (M3E) Tonal Palette -->
     <color name="m3e_surface">#FAF8F4</color>
+    <color name="m3e_status_bar_api21">#8C857A</color>
     <color name="m3e_surface_container_low">#F3EFE7</color>
     <color name="m3e_surface_container">#EBE6DC</color>
     <color name="m3e_surface_container_high">#E2DCD0</color>

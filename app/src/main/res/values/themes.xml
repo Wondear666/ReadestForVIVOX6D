@@ -12,15 +12,16 @@
         <item name="colorError">@color/m3e_error</item>
         <item name="android:colorBackground">@color/m3e_surface</item>
         <item name="android:windowBackground">@color/m3e_surface</item>
-        <item name="android:statusBarColor">@color/m3e_primary</item>
+        <item name="android:statusBarColor">@color/m3e_status_bar_api21</item>
         <item name="android:navigationBarColor">@color/m3e_on_surface</item>
         <item name="android:textColorPrimary">@color/m3e_on_surface</item>
         <item name="android:textColorSecondary">@color/m3e_on_surface_variant</item>
     </style>
 
     <style name="Theme.ReadestX6D.Reader" parent="Theme.ReadestX6D">
-        <item name="android:windowBackground">@color/amoled_bg</item>
-        <item name="android:statusBarColor">@color/amoled_bg</item>
+        <item name="android:windowBackground">@color/m3e_surface</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/amoled_bg</item>
     </style>
 </resources>

@@ -116,7 +116,9 @@ class ReaderActivity : AppCompatActivity() {
 
         loadTypeface()
         setupViews()
+        applyStatusBarInsets()
         applyReaderTheme(prefs.readerTheme)
+        updateSystemBars(showBars = false)
         observeNotes()
         openBook()
     }
@@ -717,15 +719,45 @@ class ReaderActivity : AppCompatActivity() {
         updateSystemBars(showBars = visible)
     }
 
+    private fun getStatusBarHeightPx(): Int {
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resId > 0) resources.getDimensionPixelSize(resId) else dpToPx(24f)
+    }
+
+    private fun applyStatusBarInsets() {
+        val sbHeight = getStatusBarHeightPx()
+        (binding.topHud.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.topMargin = sbHeight + dpToPx(8f)
+            binding.topHud.layoutParams = lp
+        }
+        binding.drawerContent.setPadding(
+            binding.drawerContent.paddingLeft,
+            sbHeight + dpToPx(12f),
+            binding.drawerContent.paddingRight,
+            binding.drawerContent.paddingBottom
+        )
+    }
+
     @Suppress("DEPRECATION")
     private fun updateSystemBars(showBars: Boolean) {
-        window.decorView.systemUiVisibility = if (showBars) {
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
+        val isDarkTheme = prefs.readerTheme == ReaderTheme.DARK || prefs.readerTheme == ReaderTheme.AMOLED_BLACK
+
+        if (showBars) {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.statusBarColor = if (isDarkTheme) android.graphics.Color.TRANSPARENT else 0x44000000
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         } else {
-            View.SYSTEM_UI_FLAG_LOW_PROFILE or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.decorView.systemUiVisibility =
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LOW_PROFILE or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         }
     }
 
@@ -762,9 +794,11 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun applyReaderTheme(theme: ReaderTheme) {
         prefs.readerTheme = theme
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(theme.bgColor))
         binding.bookPageView.applyTheme(theme)
         binding.rvScrollReader.setBackgroundColor(theme.bgColor)
         applyDrawerTheme(theme)
+        updateSystemBars(showBars = hudVisible)
         if (prefs.readingMode == ReadingMode.SCROLLED && currentChapterContent != null) {
             val chNotes = allNotes.filter { it.chapterIndex == currentChapterIndex }
             scrollAdapter.submitChapter(currentChapterContent!!, buildPageMetrics(), theme, chNotes)

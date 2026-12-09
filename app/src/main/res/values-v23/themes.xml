@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ReadestX6D" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/m3e_primary</item>
+        <item name="colorPrimaryVariant">@color/brand_primary_dark</item>
+        <item name="colorOnPrimary">@color/m3e_on_primary</item>
+        <item name="colorSecondary">@color/m3e_secondary</item>
+        <item name="colorSecondaryVariant">@color/m3e_primary</item>
+        <item name="colorOnSecondary">@color/m3e_on_primary</item>
+        <item name="colorSurface">@color/m3e_surface</item>
+        <item name="colorOnSurface">@color/m3e_on_surface</item>
+        <item name="colorError">@color/m3e_error</item>
+        <item name="android:colorBackground">@color/m3e_surface</item>
+        <item name="android:windowBackground">@color/m3e_surface</item>
+        <item name="android:statusBarColor">@color/m3e_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/m3e_on_surface</item>
+        <item name="android:textColorPrimary">@color/m3e_on_surface</item>
+        <item name="android:textColorSecondary">@color/m3e_on_surface_variant</item>
+    </style>
+</resources>

@@ -5,7 +5,7 @@
 
 ---
 
-## Vivo X6D 真机实测性能（Release R8 版）
+## Vivo X6D 真机实测性能（Release R8）
 
 | 指标 | 真机实测（Vivo X6D / Android 5.1 / MT6752） |
 | :--- | :--- |

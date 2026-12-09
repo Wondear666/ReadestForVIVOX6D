@@ -64,6 +64,9 @@ class ReadestApp : Application() {
             level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
                 BitmapPoolCache.clearAll()
             }
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                BitmapPoolCache.trimToQuarter()
+            }
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
                 BitmapPoolCache.trimHalf()
             }

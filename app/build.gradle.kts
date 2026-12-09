@@ -24,6 +24,18 @@ android {
         }
     }
 
+    signingConfigs {
+        val localKs = rootProject.file(".local-toolchain/release.jks")
+        if (localKs.exists()) {
+            create("localRelease") {
+                storeFile = localKs
+                storePassword = "readest_x6d_local"
+                keyAlias = "readestx6d"
+                keyPassword = "readest_x6d_local"
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
@@ -33,6 +45,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("localRelease")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -22,7 +22,8 @@ data class PageElement(
     val topY: Float,
     val height: Float,
     val startOffset: Int,
-    val endOffset: Int
+    val endOffset: Int,
+    val precomputedLayout: StaticLayout? = null
 )
 
 data class RenderedPage(
@@ -149,6 +150,12 @@ object PagePaginator {
                 val charEnd = layout.getLineEnd(lastIncludedLine)
                 val rawSlice = text.subSequence(charStart, charEnd)
                 val cleanSlice = trimTrailingLineBreaks(rawSlice)
+                val isWholeBlock = lineIdx == 0 && endLine == lineCount && cleanSlice.length == text.length
+                val sliceLayout = if (isWholeBlock) {
+                    layout
+                } else {
+                    createStaticLayout(cleanSlice, paint, contentWidth, lineMult)
+                }
 
                 currentElements.add(
                     PageElement(
@@ -160,7 +167,8 @@ object PagePaginator {
                         topY = cursorY,
                         height = chunkHeight,
                         startOffset = blockStartOffset + charStart,
-                        endOffset = blockStartOffset + charEnd
+                        endOffset = blockStartOffset + charEnd,
+                        precomputedLayout = sliceLayout
                     )
                 )
                 cursorY += chunkHeight
@@ -184,18 +192,20 @@ object PagePaginator {
                 is HeadingBlock -> {
                     val trimmed = block.text.trim()
                     if (trimmed.isNotEmpty()) {
-                        headingPaint.textSize = metrics.textSizePx * headingScaleForLevel(block.level)
+                        val levelPaint = TextPaint(headingPaint).apply {
+                            textSize = metrics.textSizePx * headingScaleForLevel(block.level)
+                        }
                         if (currentElements.isNotEmpty()) {
                             cursorY += metrics.paragraphSpacingPx * 0.7f
                             // Avoid orphan heading at the very bottom of a page
-                            if (cursorY + headingPaint.textSize * 3.2f > contentHeight) {
+                            if (cursorY + levelPaint.textSize * 3.2f > contentHeight) {
                                 flushPage()
                             }
                         }
                         layoutTextBlock(
                             blockIndex = idx,
                             text = trimmed,
-                            paint = headingPaint,
+                            paint = levelPaint,
                             lineMult = (metrics.lineSpacingMult * 0.92f).coerceAtLeast(1.15f),
                             isHeading = true,
                             headingLevel = block.level,

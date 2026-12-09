@@ -85,8 +85,12 @@ class ReaderActivity : AppCompatActivity() {
     private var currentCharOffset: Int = 0
     private var currentChapterContent: ChapterContent? = null
     private var currentPages: List<RenderedPage> = emptyList()
-    private val pageCache = HashMap<Int, List<RenderedPage>>()
-    private val chapterContentCache = HashMap<Int, ChapterContent>()
+    private val pageCache = object : LinkedHashMap<Int, List<RenderedPage>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<RenderedPage>>?): Boolean = size > 5
+    }
+    private val chapterContentCache = object : LinkedHashMap<Int, ChapterContent>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ChapterContent>?): Boolean = size > 5
+    }
 
     private var allNotes: List<BookNoteEntity> = emptyList()
     private var hudVisible: Boolean = false
@@ -433,14 +437,12 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private suspend fun loadFixedPageBitmap(doc: BookDocument, pageIdx: Int, reqW: Int, reqH: Int): Bitmap? {
-        val cacheKey = "fixed_${bookHash}_$pageIdx"
-        BitmapPoolCache.get(cacheKey)?.let { return it }
         return withContext(Mt6752Executors.ioDispatcher) {
             val chapter = doc.loadChapter(pageIdx)
             val imgKey = chapter.blocks.filterIsInstance<ImageBlock>().firstOrNull()?.imageKey
                 ?: doc.chapters.getOrNull(pageIdx)?.href?.takeIf { it.isNotBlank() }
                 ?: "page:$pageIdx"
-            doc.loadImage(imgKey, reqW, reqH)?.also { BitmapPoolCache.put(cacheKey, it) }
+            doc.loadImage(imgKey, reqW, reqH)
         }
     }
 
@@ -663,16 +665,12 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun loadInlineImageAsync(imageKey: String, reqW: Int, reqH: Int) {
         val doc = document ?: return
-        val cacheKey = "img_${bookHash}_${imageKey}_${reqW}x${reqH}"
-        BitmapPoolCache.get(cacheKey)?.let {
-            binding.bookPageView.onImageLoaded(imageKey, it)
-            return
-        }
         if (!loadingImageKeys.add(imageKey)) return
         lifecycleScope.launch {
             try {
+                // Document engines (Epub/Fb2/Pdf/Cbz) already cache decoded bitmaps in BitmapPoolCache
                 val bmp = withContext(Mt6752Executors.ioDispatcher) {
-                    doc.loadImage(imageKey, reqW, reqH)?.also { BitmapPoolCache.put(cacheKey, it) }
+                    doc.loadImage(imageKey, reqW, reqH)
                 }
                 if (bmp != null && !bmp.isRecycled) {
                     binding.bookPageView.onImageLoaded(imageKey, bmp)
@@ -1442,10 +1440,23 @@ class ReaderActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        // Free 4-8MB RGB_565 offscreen swipe bitmaps when leaving foreground on Android 5.1
+        binding.bookPageView.releaseOffscreenCachesForBackground()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         loadChapterJob?.cancel()
         preloadJob?.cancel()
         saveProgressJob?.cancel()
+        pageCache.clear()
+        chapterContentCache.clear()
+        // Reclaim heavy page illustration bitmaps from Dalvik heap while keeping shelf covers hot
+        BitmapPoolCache.evictPrefix("epub:")
+        BitmapPoolCache.evictPrefix("pdf:")
+        BitmapPoolCache.evictPrefix("cbz:")
+        BitmapPoolCache.evictPrefix("fb2:")
         val docToClose = document
         document = null
         if (docToClose != null) {
@@ -1494,11 +1505,9 @@ class ReaderActivity : AppCompatActivity() {
             val isDark = theme == ReaderTheme.DARK || theme == ReaderTheme.AMOLED_BLACK
 
             if (isCurrent) {
-                holder.tv.background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                    cornerRadius = 16f * density
-                    setColor(if (isDark) 0xFF1D4B50.toInt() else 0xFFB6ECF0.toInt())
-                }
+                holder.activeBg.cornerRadius = 16f * density
+                holder.activeBg.setColor(if (isDark) 0xFF1D4B50.toInt() else 0xFFB6ECF0.toInt())
+                holder.tv.background = holder.activeBg
                 holder.tv.setTextColor(if (isDark) 0xFF9CEEF4.toInt() else 0xFF002023.toInt())
                 holder.tv.setTypeface(null, Typeface.BOLD)
             } else {
@@ -1509,7 +1518,9 @@ class ReaderActivity : AppCompatActivity() {
             holder.tv.setOnClickListener { onClick(ch) }
         }
 
-        class VH(val tv: TextView) : RecyclerView.ViewHolder(tv)
+        class VH(val tv: TextView) : RecyclerView.ViewHolder(tv) {
+            val activeBg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE }
+        }
     }
 
     private class NotesAdapter(
@@ -1541,21 +1552,19 @@ class ReaderActivity : AppCompatActivity() {
             val density = holder.itemView.resources.displayMetrics.density
             val isDark = theme == ReaderTheme.DARK || theme == ReaderTheme.AMOLED_BLACK
 
-            holder.itemView.background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = 18f * density
-                setColor(
-                    when (theme) {
-                        ReaderTheme.AMOLED_BLACK -> 0xFF121519.toInt()
-                        ReaderTheme.DARK -> 0xFF1F242B.toInt()
-                        else -> 0xFFEFEAE0.toInt()
-                    }
-                )
-                setStroke(
-                    (1f * density).toInt().coerceAtLeast(1),
-                    if (isDark) 0xFF2C323B.toInt() else 0xFFDDD6C9.toInt()
-                )
-            }
+            holder.cardBg.cornerRadius = 18f * density
+            holder.cardBg.setColor(
+                when (theme) {
+                    ReaderTheme.AMOLED_BLACK -> 0xFF121519.toInt()
+                    ReaderTheme.DARK -> 0xFF1F242B.toInt()
+                    else -> 0xFFEFEAE0.toInt()
+                }
+            )
+            holder.cardBg.setStroke(
+                (1f * density).toInt().coerceAtLeast(1),
+                if (isDark) 0xFF2C323B.toInt() else 0xFFDDD6C9.toInt()
+            )
+            holder.itemView.background = holder.cardBg
 
             val typeLabel = if (item.type == "bookmark") "书签" else "高亮笔记"
             holder.tvHeader.text = "$typeLabel · 第 ${item.chapterIndex + 1} 章"
@@ -1576,10 +1585,8 @@ class ReaderActivity : AppCompatActivity() {
                 "violet", "purple" -> 0xFFA882DD.toInt()
                 else -> 0xFFE8C547.toInt()
             }
-            holder.colorDot.background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(dotColor)
-            }
+            holder.dotBg.setColor(dotColor)
+            holder.colorDot.background = holder.dotBg
             holder.itemView.setOnClickListener { onClick(item) }
             holder.itemView.setOnLongClickListener {
                 onLongClick(item)
@@ -1592,6 +1599,8 @@ class ReaderActivity : AppCompatActivity() {
             val tvHeader: TextView = v.findViewById(R.id.tvNoteHeader)
             val tvQuote: TextView = v.findViewById(R.id.tvNoteQuote)
             val tvBody: TextView = v.findViewById(R.id.tvNoteBody)
+            val cardBg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE }
+            val dotBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
         }
     }
 

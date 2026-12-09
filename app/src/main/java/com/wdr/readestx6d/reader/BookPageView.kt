@@ -289,6 +289,11 @@ class BookPageView @JvmOverloads constructor(
         }
     }
 
+    fun releaseOffscreenCachesForBackground() {
+        cancelSlideAnimation(commitPending = false)
+        recycleOffscreenCaches()
+    }
+
     override fun onDetachedFromWindow() {
         cancelSlideAnimation(commitPending = false)
         recycleOffscreenCaches()
@@ -469,19 +474,22 @@ class BookPageView @JvmOverloads constructor(
             val text = el.text
             if (text.isNullOrEmpty()) continue
 
-            val paint = if (el.isHeading) {
-                headingPaint.textSize = m.textSizePx * PagePaginator.headingScaleForLevel(el.headingLevel)
-                headingPaint
-            } else {
-                bodyPaint
+            val layout = el.precomputedLayout?.also {
+                it.paint.color = theme.textColor
+            } ?: run {
+                val paint = if (el.isHeading) {
+                    headingPaint.textSize = m.textSizePx * PagePaginator.headingScaleForLevel(el.headingLevel)
+                    headingPaint
+                } else {
+                    bodyPaint
+                }
+                val lineMult = if (el.isHeading) {
+                    (m.lineSpacingMult * 0.92f).coerceAtLeast(1.15f)
+                } else {
+                    m.lineSpacingMult
+                }
+                PagePaginator.createStaticLayout(text, paint, contentWidth, lineMult)
             }
-            val lineMult = if (el.isHeading) {
-                (m.lineSpacingMult * 0.92f).coerceAtLeast(1.15f)
-            } else {
-                m.lineSpacingMult
-            }
-
-            val layout = PagePaginator.createStaticLayout(text, paint, contentWidth, lineMult)
 
             canvas.save()
             canvas.translate(m.paddingLeft.toFloat(), topY)

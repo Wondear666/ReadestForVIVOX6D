@@ -15,10 +15,10 @@ import java.io.InputStream
  */
 object BitmapPoolCache {
 
-    // Cap cache at 1/10th of VM max memory, bounded between 8MB and 28MB
+    // Cap cache strictly at 6MB..12MB on Android 5.1 (where Bitmap pixels live in Dalvik/ART heap)
     private val maxCacheKb: Int = run {
         val maxMemKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
-        (maxMemKb / 10).coerceIn(8 * 1024, 28 * 1024)
+        (maxMemKb / 16).coerceIn(6 * 1024, 12 * 1024)
     }
 
     private val cache = object : LruCache<String, Bitmap>(maxCacheKb) {
@@ -37,6 +37,19 @@ object BitmapPoolCache {
 
     fun trimHalf() {
         cache.trimToSize(maxCacheKb / 2)
+    }
+
+    fun trimToQuarter() {
+        cache.trimToSize(maxCacheKb / 4)
+    }
+
+    fun evictPrefix(prefix: String) {
+        val keys = cache.snapshot().keys
+        for (k in keys) {
+            if (k.startsWith(prefix)) {
+                cache.remove(k)
+            }
+        }
     }
 
     fun clearAll() {

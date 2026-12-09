@@ -534,8 +534,13 @@ class LibraryActivity : AppCompatActivity() {
         }
     }
 
-    private fun authorKeyOf(book: BookEntity): String =
-        book.author.trim().ifBlank { AUTHOR_UNKNOWN }
+    private fun authorKeyOf(book: BookEntity): String {
+        val resolved = com.wdr.readestx6d.engine.AuthorParser.resolveAuthor(
+            filenameOrTitle = book.originalFilename ?: book.title,
+            metadataAuthor = book.author
+        )
+        return resolved.ifBlank { AUTHOR_UNKNOWN }
+    }
 
     private fun buildAuthorFolders(books: List<BookEntity>): List<ShelfItem.AuthorFolderItem> {
         return books

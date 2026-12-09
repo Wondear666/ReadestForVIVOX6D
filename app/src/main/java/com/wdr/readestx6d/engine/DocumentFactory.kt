@@ -89,6 +89,8 @@ object DocumentFactory {
         val resolvedTitle = metadata.title.ifBlank {
             stripBookExtension(displayName).ifBlank { "未命名图书" }
         }
+        val resolvedAuthor = AuthorParser.resolveAuthor(displayName, metadata.author)
+            .ifBlank { metadata.author.trim() }
 
         var coverFile: File? = null
         var coverHash: String? = null
@@ -102,7 +104,7 @@ object DocumentFactory {
             }
         }
 
-        val authorList = metadata.author
+        val authorList = resolvedAuthor
             .split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -116,7 +118,7 @@ object DocumentFactory {
 
         val metaMap = LinkedHashMap<String, Any>()
         metaMap["title"] = resolvedTitle
-        if (metadata.author.isNotBlank()) metaMap["author"] = metadata.author
+        if (resolvedAuthor.isNotBlank()) metaMap["author"] = resolvedAuthor
         metadata.identifier?.takeIf { it.isNotBlank() }?.let { metaMap["identifier"] = it }
         metadata.language?.takeIf { it.isNotBlank() }?.let { metaMap["language"] = it }
         metadata.pageCount?.let { metaMap["pageCount"] = it }
@@ -127,7 +129,7 @@ object DocumentFactory {
             metaHash = metaHash,
             format = format.name,
             title = resolvedTitle,
-            author = metadata.author,
+            author = resolvedAuthor,
             sourceTitle = metadata.title.ifBlank { null },
             originalFilename = displayName,
             coverHash = coverHash,

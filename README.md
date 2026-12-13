@@ -70,3 +70,10 @@
 ```
 
 同时支持推送 `v*` 标签自动通过 [`.github/workflows/release.yml`](.github/workflows/release.yml) 构建并发布 GitHub Release。
+
+---
+
+## 开源协议与声明
+- **开源协议**：本项目为独立原生 Kotlin 重写实现，采用 **MIT License** 开源，详见 [LICENSE](LICENSE)。
+- **非官方声明**：本项目仅在设计思路与云同步接口上兼容开源项目 [readest/readest](https://github.com/readest/readest)（AGPL-3.0），**未包含任何上游源代码**，为非官方独立第三方适配客户端，与 Readest 官方项目及品牌无隶属关系。
+- **第三方依赖致谢**：[Conscrypt](https://github.com/google/conscrypt)（Apache-2.0）、AndroidX & Material Components for Android（Apache-2.0）。
